@@ -1,0 +1,12 @@
+﻿{
+  "profiles": {
+    "Tests": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "ORM_TEST_MYSQL": "Server=127.0.0.1;Database=test;Uid=root;Pwd=123456;",
+        "ORM_TEST_PGSQL": "Host=127.0.0.1;Database=test;Username=postgres;Password=123456",
+        "ORM_TEST_SQLSERVER": "Server=127.0.0.1;Database=test;User Id=sa;Password=123456;TrustServerCertificate=True"
+      }
+    }
+  }
+}

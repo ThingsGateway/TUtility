@@ -1,0 +1,487 @@
+﻿using TouchSocket.Core;
+using TUtility.Log;
+using TUtility.PooledAwait;
+
+namespace TUtility;
+
+/// <summary>定时器调度器</summary>
+public class TimerScheduler : IDisposable
+{
+#pragma warning disable CA1810 // 以内联方式初始化引用类型的静态字段
+    static TimerScheduler()
+#pragma warning restore CA1810 // 以内联方式初始化引用类型的静态字段
+    {
+        // 在这个同步异步大量混合使用的时代，需要更多的初始线程来屏蔽各种对TPL的不合理使用
+        ThreadPool.GetMinThreads(out var wt, out var io);
+        if (wt < 32 || io < 32)
+        {
+            if (wt < 32) wt = 32;
+            if (io < 32) io = 32;
+            ThreadPool.SetMinThreads(wt, io);
+        }
+
+#if NET8_0_OR_GREATER
+        // 线程池最大延迟，超过这个延迟后，线程池会增加线程数。@一线码农
+        AppContext.SetData("System.Threading.ThreadPool.Blocking.MaxDelayMs", 50);
+#endif
+
+        App.RegisterExit(ClearAll);
+
+        _processCallback = static state =>
+        {
+            try
+            {
+                Execute(state);
+            }
+            catch (Exception ex)
+            {
+                XTrace.WriteException(ex, "Timer执行错误");
+            }
+        };
+    }
+    internal static void Init()
+    {
+    }
+    #region 静态
+
+    private static readonly Dictionary<String, TimerScheduler> _cache = [];
+
+    /// <summary>创建指定名称的调度器</summary>
+    /// <param name="name"></param>
+    /// <returns></returns>
+    public static TimerScheduler Create(String name)
+    {
+        if (_cache.TryGetValue(name, out var scheduler)) return scheduler;
+        lock (_cache)
+        {
+            if (_cache.TryGetValue(name, out scheduler)) return scheduler;
+
+            scheduler = new TimerScheduler(name);
+            _cache[name] = scheduler;
+
+            return scheduler;
+        }
+    }
+    private static void ClearAll()
+    {
+        lock (_cache)
+        {
+            var schedulers = _cache;
+            if (schedulers == null || schedulers.Count == 0) return;
+
+            foreach (var item in schedulers)
+            {
+                item.Value.Dispose();
+            }
+
+            schedulers.Clear();
+        }
+    }
+    /// <summary>默认调度器</summary>
+    public static TimerScheduler Default { get; } = Create("Default");
+
+    /// <summary>全局时间提供者。影响所有调度器</summary>
+    public static TimeProvider GlobalTimeProvider { get; set; } = TimeProvider.System;
+
+    #endregion
+    #region 构造
+    private TimerScheduler(String name)
+    {
+        Name = name;
+
+    }
+    /// <summary>销毁</summary>
+    public void Dispose()
+    {
+        if (_disposing) return;
+        _disposing = true;
+
+        // 先设置退出标志，然后唤醒调度线程
+        Wake();
+
+        // 等待调度线程退出，最多等待5秒
+        var th = thread;
+        if (th?.IsAlive == true)
+        {
+            if (!th.Join(5000))
+            {
+#if NETFRAMEWORK
+                try
+                {
+                    // 在.NET Framework中可以使用Abort，但在现代.NET中已移除
+                    th.Abort();
+                }
+                catch { }
+#endif
+            }
+        }
+
+        var ts = Timers?.ToList();
+        if (ts?.Count > 0)
+        {
+            XTrace.Write($"{Name}Timer.ClearAll [{ts.Count}]", LogLevel.Debug);
+            foreach (var item in ts)
+            {
+                item.Dispose();
+            }
+        }
+
+        // 清理资源
+        _waitForTimer?.Dispose();
+        _waitForTimer = null;
+        thread = null;
+    }
+    #endregion
+    #region 属性
+    /// <summary>名称</summary>
+    public String Name { get; private set; }
+
+    /// <summary>定时器个数</summary>
+    public Int32 Count { get; private set; }
+
+    /// <summary>最大耗时。超过时报警告日志，默认500ms</summary>
+    public Int32 MaxCost { get; set; } = 500;
+
+    /// <summary>时间提供者。该调度器下所有绝对定时器，均从此获取当前时间</summary>
+    public TimeProvider? TimeProvider { get; set; }
+
+    private Thread? thread;
+    private Int32 _tid;
+    private volatile Boolean _disposing;
+    private TimerX[] Timers = [];
+    private int minPeriod = 60_000;
+    #endregion
+
+    /// <summary>
+    /// 锁对象
+    /// </summary>
+    protected Lock lockThis = new();
+
+    /// <summary>把定时器加入队列</summary>
+    /// <param name="timer"></param>
+    /// <exception cref="ArgumentNullException"><paramref name="timer"/> is <c>null</c>.</exception>
+    /// <exception cref="ObjectDisposedException"></exception>
+    public void Add(TimerX timer)
+    {
+        ArgumentNullException.ThrowIfNull(timer, nameof(timer));
+
+        ObjectDisposedException.ThrowIf(_disposing, nameof(TimerScheduler));
+
+        timer.Id = Interlocked.Increment(ref _tid);
+
+        lock (lockThis)
+        {
+            var list = new List<TimerX>(Timers);
+            if (list.Contains(timer)) return;
+            list.Add(timer);
+
+            Timers = list.ToArray();
+            minPeriod = Math.Min(minPeriod, timer.Period);
+            Count++;
+
+            if (thread == null)
+            {
+                thread = new Thread(Process)
+                {
+                    Name = Name == "Default" ? "T" : Name,
+                    IsBackground = true
+                };
+                thread.Start();
+
+            }
+
+            Wake();
+        }
+    }
+
+    /// <summary>从队列删除定时器</summary>
+    /// <param name="timer"></param>
+    public void Remove(TimerX timer)
+    {
+        if (timer == null || timer.Id == 0) return;
+
+        lock (lockThis)
+        {
+            timer.Id = 0;
+
+            var list = new List<TimerX>(Timers);
+            if (list.Remove(timer))
+            {
+                Timers = list.ToArray();
+
+                Count--;
+            }
+        }
+
+    }
+
+    private AutoResetEvent? _waitForTimer;
+    private Int32 _period = 10;
+
+    /// <summary>唤醒处理</summary>
+    public void Wake()
+    {
+        var e = _waitForTimer;
+        if (e != null)
+        {
+            var swh = e.SafeWaitHandle;
+            if (swh?.IsClosed == false) e.Set();
+        }
+    }
+
+    /// <summary>调度主程序</summary>
+    /// <param name="state"></param>
+    private void Process(Object? state)
+    {
+        //Current = this;
+        while (!_disposing)
+        {
+            // 准备好定时器列表
+            var arr = Timers;
+
+            // 如果没有任务，则销毁线程
+            if (arr.Length == 0 && _period == 60_000)
+            {
+                var th = thread;
+                thread = null;
+                //th?.Abort();
+
+                break;
+            }
+
+            try
+            {
+                var now = Runtime.TickCount64;
+                //if (Name.StartsWith("IScheduledTask"))
+                //{
+                //    XTrace.WriteLine("定时器更新时间 now {0}", now);
+                //}
+                // 设置一个较大的间隔，内部会根据处理情况调整该值为最合理值
+                _period = minPeriod;
+                foreach (var timer in arr)
+                {
+                    // 如果正在销毁，跳出循环
+                    if (_disposing) break;
+                    long ts = 0;
+                    if ((timer.Reentrant || !timer.Calling) && CheckTime(timer, now, out ts))
+                    {
+
+                        //if (Name.StartsWith("IScheduledTask") && timer.Period == 10 && timer.IsAsyncTask)
+                        //{
+                        //    if (_period > 20)
+                        //        XTrace.WriteLine("定时器 {0} 执行，_period {1}", timer, _period);
+                        //}
+
+                        // 必须在主线程设置状态，否则可能异步线程还没来得及设置开始状态，主线程又开始了新的一轮调度
+                        timer.Calling = true;
+                        if (timer.IsAsyncTask)
+                        {
+                            ExecuteAsync(timer);
+                        }
+                        else if (!timer.Async)
+                            Execute(timer);
+                        else
+                            // 不需要上下文流动，捕获所有异常
+                            ThreadPool.UnsafeQueueUserWorkItem(_processCallback, timer);
+
+
+                    }
+                    //else
+                    //{
+                    //    if (timer.Calling)
+                    //    {
+                    //        XTrace.WriteLine("定时器 {0} 还没执行完成", timer);
+                    //    }
+                    //    else if (Name.StartsWith("IScheduledTask") && timer.Period == 100 && timer.IsAsyncTask)
+                    //    {
+                    //        XTrace.WriteLine("定时器 {0} 执行，now {1}，还需要{2}ms", timer, now, ts);
+                    //    }
+                    //}
+                }
+            }
+            catch (ThreadAbortException) { break; }
+            catch (ThreadInterruptedException) { break; }
+            catch { }
+            // 如果正在销毁，立即退出
+            if (_disposing) break;
+            _waitForTimer ??= new AutoResetEvent(false);
+            if (_period > 0) _waitForTimer.WaitOne(_period, true);
+        }
+
+    }
+    private static readonly WaitCallback _processCallback;
+    /// <summary>检查定时器是否到期</summary>
+    /// <param name="timer"></param>
+    /// <param name="now"></param>
+    /// <param name="ts"></param>
+    /// <returns></returns>
+    private Boolean CheckTime(TimerX timer, Int64 now, out long ts)
+    {
+        // 删除过期的，为了避免占用过多CPU资源，TimerX禁止小于10ms的任务调度
+        var p = timer.Period;
+        //if (p is < 10 and > 0)
+        //{
+        //    // 周期0表示只执行一次
+        //    if (p is < 10 and > 0) XTrace.WriteLine("为了避免占用过多CPU资源，TimerX禁止小于{1}ms<10ms的任务调度，关闭任务{0}", timer, p);
+        //    timer.Dispose();
+        //    return false;
+        //}
+
+        ts = timer.NextTick - now;
+
+        if (ts > 0)
+        {
+            // 缩小间隔，便于快速调用
+            if (ts < _period) _period = (Int32)ts;
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>处理每一个定时器</summary>
+    /// <param name="state"></param>
+    private static void Execute(Object? state)
+    {
+        if (state is not TimerX timer) return;
+        var scheduler = timer.Scheduler;
+        timer.hasSetNext = false;
+
+        var sw = ValueStopwatch.StartNew();
+        try
+        {
+            // 弱引用判断
+            var target = timer.Target?.Target;
+            if (target == null && timer.TimerCallbackDelegate?.Method.IsStatic != true)
+            {
+                scheduler.Remove(timer);
+                timer.Dispose();
+                return;
+            }
+
+            timer.TimerCallbackDelegate!(timer.State);
+        }
+        catch (ThreadAbortException) { throw; }
+        catch (ThreadInterruptedException) { throw; }
+        // 如果用户代码没有拦截错误，则这里拦截，避免出错了都不知道怎么回事
+        catch (Exception ex)
+        {
+            //span?.SetError(ex, null);
+            XTrace.WriteException(ex);
+        }
+        finally
+        {
+            var ms = sw.GetElapsedTime().TotalMilliseconds;
+            scheduler.OnExecuted(timer, (Int32)ms);
+        }
+    }
+
+    /// <summary>处理每一个定时器</summary>
+    /// <param name="timer"></param>
+    private static void ExecuteAsync(TimerX timer)
+    {
+#pragma warning disable CA2008 // 不要在未传递 TaskScheduler 的情况下创建任务
+        timer.Task = Task.Factory.StartNew(() => ExecuteAsync(timer));
+#pragma warning restore CA2008 // 不要在未传递 TaskScheduler 的情况下创建任务
+        static async PooledTask ExecuteAsync(TimerX timer)
+        {
+            var scheduler = timer.Scheduler;
+            timer.hasSetNext = false;
+
+            var sw = ValueStopwatch.StartNew();
+            try
+            {
+                // 弱引用判断
+                var target = timer.Target?.Target;
+                if (target == null && timer.ValueTaskDelegate?.Method.IsStatic != true && timer.TaskDelegate?.Method.IsStatic != true)
+                {
+                    scheduler.Remove(timer);
+#pragma warning disable CA1849 // 当在异步方法中时，调用异步方法
+                    timer.Dispose();
+#pragma warning restore CA1849 // 当在异步方法中时，调用异步方法
+                    return;
+                }
+
+
+
+                if (timer.IsValueTask)
+                {
+
+                    var task = timer.ValueTaskDelegate!(timer.State);
+                    if (!task.IsCompleted)
+                        await task.ConfigureAwait(false);
+                }
+                else
+                {
+
+
+                    var task = timer.TaskDelegate!(timer.State);
+                    if (!task.IsCompleted)
+                        await task.ConfigureAwait(false);
+                }
+
+            }
+            catch (ThreadAbortException) { throw; }
+            catch (ThreadInterruptedException) { throw; }
+            // 如果用户代码没有拦截错误，则这里拦截，避免出错了都不知道怎么回事
+            catch (Exception ex)
+            {
+                XTrace.WriteException(ex);
+            }
+            finally
+            {
+                var ms = sw.GetElapsedTime().TotalMilliseconds;
+
+                scheduler.OnExecuted(timer, (Int32)ms);
+
+            }
+        }
+    }
+    private void OnExecuted(TimerX timer, Int32 ms)
+    {
+        timer.Cost = timer.Cost == 0 ? ms : (timer.Cost + ms) / 2;
+
+        if (ms > MaxCost)
+        {
+            if (!timer.Async && !timer.IsAsyncTask)
+                XTrace.Write($"任务 {timer} 耗时过长 {ms:n0}ms，建议使用异步任务Async=true", LogLevel.Info);
+        }
+
+        timer.Timers++;
+        OnFinish(timer, ms);
+
+        timer.Calling = false;
+
+        // 调度线程可能在等待，需要唤醒
+        Wake();
+    }
+
+    private void OnFinish(TimerX timer, int ms)
+    {
+        // 如果内部设置了下一次时间，则不再递加周期
+        var p = timer.SetAndGetNextTime(ms);
+
+        // 清理一次性定时器
+        if (p < 0)
+        {
+            Remove(timer);
+            timer.Dispose();
+        }
+        //else if (p == 1)
+        //{
+        //    _period = 0;
+        //}
+        else if (p < _period)
+            _period = p;
+    }
+
+    /// <summary>获取当前时间。该调度器下所有绝对定时器，均从此获取当前时间</summary>
+    /// <returns></returns>
+    public DateTime GetNow() => (TimeProvider ?? GlobalTimeProvider).GetUtcNow().LocalDateTime;
+
+    /// <summary>已重载。</summary>
+    /// <returns></returns>
+    public override String ToString() => Name;
+
+}

@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<Import Project="..\..\PackNuget.props" />
+
+	<PropertyGroup>
+		<TargetFrameworks>net8.0;$(OtherTargetFrameworks);</TargetFrameworks>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<Version>$(TUtilityVersion)</Version>
+		<PackageDescription>TUtility 是一个轻量级、高性能、功能丰富的 .NET 工具库。提供模块化启动系统、操作结果模式、高性能内存缓存、对象池、池化异步任务、定时任务调度、安全算法、雪花ID生成器、JSON序列化扩展等功能。</PackageDescription>
+	</PropertyGroup>
+	<PropertyGroup>
+		<EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+	</PropertyGroup>
+
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="$(NET10Version)" />
+		<PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="$(NET10Version)" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="$(NET10Version)" />
+		<PackageReference Include="System.Text.Json" Version="$(NET10Version)" />
+		<PackageReference Include="System.IO.Pipelines" Version="$(NET10Version)" />
+		<PackageReference Include="TouchSocket.Core" Version="$(TouchSocketVersion)" />
+	</ItemGroup>
+
+	<ItemGroup Condition="($([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0')) OR $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))) AND  '$(DisablePerfAnalyzer)' != 'true'">
+		<ProjectReference Include="..\..\analyzer\TUtility.Analyzer\TUtility.Analyzer.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+	</ItemGroup>
+
+</Project>

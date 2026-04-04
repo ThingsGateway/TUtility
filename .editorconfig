@@ -1,0 +1,10 @@
+
+
+# 作用于所有C#和VB.NET文件
+[*.{cs,vb}]
+
+# 配置CA1851规则：假设自定义方法会枚举IEnumerable参数
+dotnet_code_quality.CA1851.assume_method_enumerates_parameters = true
+dotnet_diagnostic.CA1851.severity = warning
+
+

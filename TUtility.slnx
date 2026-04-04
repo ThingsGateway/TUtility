@@ -1,0 +1,21 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TUtility/TUtility.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/TUtility.Test/TUtility.Test.csproj" />
+  </Folder>
+  <Folder Name="/analyzer/">
+    <Project Path="analyzer/TUtility.Analyzer/TUtility.Analyzer.csproj" />
+    <Project Path="analyzer/TUtility.Generator/TUtility.Generator.csproj" />
+  </Folder>
+  <Folder Name="/props/">
+    <File Path=".editorconfig" />
+    <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Build.targets" />
+    <File Path="NuGet.Config" />
+    <File Path="PackNuget.props" />
+    <File Path="README.md" />
+  </Folder>
+</Solution>

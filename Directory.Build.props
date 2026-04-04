@@ -1,0 +1,68 @@
+<Project>
+	<!--net10 sdk下正确编译 net462-->
+	<PropertyGroup>
+		<RestoreEnablePackagePruning Condition="'$(TargetFramework)' == 'net462' OR '$(TargetFramework)' == 'netstandard2.0'">False</RestoreEnablePackagePruning>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(VisualStudioVersion)' >= '18.0' OR $([MSBuild]::VersionGreaterThanOrEquals('$(MSBuildVersion)','18.0'))">
+		<OtherTargetFrameworks>net10.0</OtherTargetFrameworks>
+	</PropertyGroup>
+
+
+
+
+	<PropertyGroup>
+
+
+		<EnableAOT>true</EnableAOT>
+		<NoWarn>
+			CA1805;CA1812;CA1863;CS8618;CS8625;CA1852;CA1810;CA5394;CA1815;CA5351;CA1819;CA1859;CA1515;
+
+			NETSDK1206;
+
+			RCS1194;
+
+			CS8765;CS8603;CS8602;CS8600;CS8601;
+
+		</NoWarn>
+		<TouchSocketVersion>4.2.1</TouchSocketVersion>
+		<TUtilityVersion>1.9.2</TUtilityVersion>
+		
+		<LangVersion>preview</LangVersion>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<NET10Version>10.0.5</NET10Version>
+		<NET8Version>8.0.25</NET8Version>
+		<SatelliteResourceLanguages>zh-Hans;en-US</SatelliteResourceLanguages>
+
+	</PropertyGroup>
+
+
+	<PropertyGroup>
+		<!--<AnalysisMode>All</AnalysisMode>-->
+		<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+		<EnableNETAnalyzers>true</EnableNETAnalyzers>
+		<AnalysisModeDocumentation>All</AnalysisModeDocumentation>
+		<!--<AnalysisModeDesign>None </AnalysisModeDesign>
+		<AnalysisModeGlobalization>None</AnalysisModeGlobalization>
+		<AnalysisModeNaming>None</AnalysisModeNaming>
+		<AnalysisModeStyle>None</AnalysisModeStyle>
+		<AnalysisModeUsage>None</AnalysisModeUsage>-->
+		<AnalysisModeDocumentation>All</AnalysisModeDocumentation>
+		<AnalysisModeInteroperability>All</AnalysisModeInteroperability>
+		<AnalysisModeMaintainability>All</AnalysisModeMaintainability>
+		<AnalysisModePerformance>All</AnalysisModePerformance>
+		<AnalysisModeSingleFile>All</AnalysisModeSingleFile>
+		<AnalysisModeReliability>All</AnalysisModeReliability>
+		<AnalysisModeSecurity>All</AnalysisModeSecurity>
+
+	</PropertyGroup>
+
+	<ItemGroup>
+		<None Include="$(MSBuildThisFileDirectory)Directory.Build.props" Pack="false" PackagePath="\" />
+	</ItemGroup>
+
+
+
+
+</Project>
