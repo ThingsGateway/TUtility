@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/TUtility.App/TUtility.App.csproj" />
     <Project Path="src/TUtility/TUtility.csproj" />
   </Folder>
   <Folder Name="/test/">

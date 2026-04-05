@@ -25,8 +25,6 @@ public class TimerScheduler : IDisposable
         AppContext.SetData("System.Threading.ThreadPool.Blocking.MaxDelayMs", 50);
 #endif
 
-        App.RegisterExit(ClearAll);
-
         _processCallback = static state =>
         {
             try

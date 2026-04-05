@@ -8,7 +8,7 @@ public class LoggerOptions
     /// <summary>
     /// 设置当前默认设置
     /// </summary>
-    internal static void SetCurrent(LoggerOptions loggerOptions)
+    public static void SetCurrent(LoggerOptions loggerOptions)
     {
         Current = loggerOptions;
     }
