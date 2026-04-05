@@ -29,11 +29,9 @@ public class ConditionalModel
     /// <summary>字段值</summary>
     public object FieldValue { get; set; }
     /// <summary>条件类型</summary>
-    [JsonConverter(typeof(JsonStringEnumConverter))]
     public ConditionalType ConditionalType { get; set; }
 
     /// <summary>连接类型</summary>
-    [JsonConverter(typeof(JsonStringEnumConverter))]
     public WhereType WhereType { get; set; }
 
     /// <summary>子条件列表</summary>

@@ -160,6 +160,11 @@ namespace TUtility
         public static IEnumerable<Type?> EffectiveTypes { get; set; }
 
         /// <summary>
+        /// HostingEnvironment
+        /// </summary>
+        public static IHostEnvironment HostingEnvironment { get; internal set; }
+
+        /// <summary>
         /// 获取当前应用可用于扫描的有效程序集集合。
         /// </summary>
         /// <returns>去重后的有效程序集集合。</returns>

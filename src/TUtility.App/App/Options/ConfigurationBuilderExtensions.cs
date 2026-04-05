@@ -28,7 +28,7 @@ public static class ConfigurationBuilderExtensions
             if (!Directory.Exists(path))
                 continue;
 
-            foreach (var file in Directory.GetFiles(path, "*.json", SearchOption.TopDirectoryOnly))
+            foreach (var file in Directory.GetFiles(path, "*.json", SearchOption.TopDirectoryOnly).OrderBy(u => Path.GetFileName(u).Length))
             {
                 builder.AddJsonFile(file, optional: true, reloadOnChange: true);
             }
@@ -47,6 +47,8 @@ public static class ConfigurationBuilderExtensions
     {
         builder.ConfigureAppConfiguration((context, build) =>
         {
+            App.HostingEnvironment = context.HostingEnvironment;
+
             var configuration = new ConfigurationBuilder()
                 .AddJsonFile("appsettings.json", optional: true)
                 .Build();
@@ -54,7 +56,7 @@ public static class ConfigurationBuilderExtensions
             var dirs = configuration
                 .GetSection(jsonConfigDirName)
                 .GetChildren()
-                .Select(x => x.Value!)
+                .Select(x => x.Value!).OrderBy(u => Path.GetFileName(u).Length)
                 .ToArray();
 
             if (dirs != null)
@@ -62,7 +64,6 @@ public static class ConfigurationBuilderExtensions
                 build.AddJsonDirectories(dirs);
             }
         });
-
         return builder;
     }
 
