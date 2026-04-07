@@ -84,7 +84,7 @@ static class SortHelper<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTyp
         Type currentType = typeof(TItem);
         foreach (var name in propertyName.Split('.'))
         {
-            var propInfo = currentType.GetProperty(name, BindingFlags.Instance | BindingFlags.Public)
+            var propInfo = currentType.GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase)
                            ?? throw new NotSupportedException($"Property {name} not found on {currentType.Name}");
             properties.Add(propInfo);
             currentType = propInfo.PropertyType;

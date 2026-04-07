@@ -28,7 +28,7 @@ public class PagedListTests
         var page = new PagedList<string>();
         var records = new List<string> { "a", "b", "c" };
         page.Records = records;
-        
+
         Assert.Equal(3, page.Records.Count);
         Assert.Equal("a", page.Records[0]);
     }
@@ -92,7 +92,7 @@ public class PagedListTests
             HasPrevPages = false,
             Records = Enumerable.Range(1, 10).ToList()
         };
-        
+
         Assert.Equal(1, page.Current);
         Assert.Equal(10, page.Size);
         Assert.Equal(95, page.Total);
@@ -115,7 +115,7 @@ public class PagedListTests
             HasPrevPages = true,
             Records = Enumerable.Range(41, 10).ToList()
         };
-        
+
         Assert.True(page.HasNextPages);
         Assert.True(page.HasPrevPages);
     }
@@ -133,7 +133,7 @@ public class PagedListTests
             HasPrevPages = true,
             Records = Enumerable.Range(91, 10).ToList()
         };
-        
+
         Assert.False(page.HasNextPages);
         Assert.True(page.HasPrevPages);
     }

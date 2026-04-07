@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Xunit;
 
 namespace TUtility.Test.CommonTest;
@@ -81,7 +80,7 @@ public class ValueListBuilderTests
         builder.Add(1);
         builder.Add(2);
         builder.Add(3);
-        
+
         var span = builder.AsSpan();
         Assert.Equal(3, span.Length);
         Assert.Equal(1, span[0]);
@@ -98,7 +97,7 @@ public class ValueListBuilderTests
         {
             builder.Add(i * 2);
         }
-        
+
         var span = builder.AsSpan();
         Assert.Equal(50, span.Length);
         Assert.Equal(0, span[0]);
@@ -137,7 +136,7 @@ public class ValueListBuilderTests
         var builder = new ValueListBuilder<string>();
         builder.Add("hello");
         builder.Add("world");
-        
+
         var span = builder.AsSpan();
         Assert.Equal(2, span.Length);
         Assert.Equal("hello", span[0]);
@@ -157,7 +156,7 @@ public class ValueListBuilderTests
         {
             builder.Add(i);
         }
-        
+
         var span = builder.AsSpan();
         Assert.Equal(10000, span.Length);
         Assert.Equal(0, span[0]);

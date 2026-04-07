@@ -11,14 +11,14 @@ public class SecurityHelperTests
     public void MD5_ByteArray_ShouldReturnCorrectHash()
     {
         var data = Encoding.UTF8.GetBytes("hello world");
-        var hash = data.MD5();
+        var hash = MD5Helper.Encrypt(data);
         Assert.Equal(16, hash.Length);
     }
 
     [Fact]
     public void MD5_String_ShouldReturnCorrectHash()
     {
-        var hash = "hello world".MD5();
+        var hash = MD5Helper.Encrypt("hello world");
         Assert.Equal(32, hash.Length);
         Assert.Equal("5EB63BBBE01EEED093CB22BB8F5ACDC3", hash);
     }
@@ -26,46 +26,28 @@ public class SecurityHelperTests
     [Fact]
     public void MD5_EmptyString_ShouldReturnCorrectHash()
     {
-        var hash = "".MD5();
+        var hash = MD5Helper.Encrypt("");
         Assert.Equal("D41D8CD98F00B204E9800998ECF8427E", hash);
     }
 
     [Fact]
     public void MD5_SameInput_ShouldReturnSameHash()
     {
-        var hash1 = "test".MD5();
-        var hash2 = "test".MD5();
+        var hash1 = MD5Helper.Encrypt("test");
+        var hash2 = MD5Helper.Encrypt("test");
         Assert.Equal(hash1, hash2);
     }
 
     [Fact]
     public void MD5_DifferentInput_ShouldReturnDifferentHash()
     {
-        var hash1 = "test1".MD5();
-        var hash2 = "test2".MD5();
+        var hash1 = MD5Helper.Encrypt("test1");
+        var hash2 = MD5Helper.Encrypt("test2");
         Assert.NotEqual(hash1, hash2);
     }
 
     #endregion
 
-    #region MD5_16
-
-    [Fact]
-    public void MD5_16_ShouldReturn16Characters()
-    {
-        var hash = "hello".MD5_16();
-        Assert.Equal(16, hash.Length);
-    }
-
-    [Fact]
-    public void MD5_16_ShouldBeSubsetOfMD5()
-    {
-        var fullHash = "hello".MD5();
-        var shortHash = "hello".MD5_16();
-        Assert.StartsWith(shortHash, fullHash);
-    }
-
-    #endregion
 
     #region Crc
 

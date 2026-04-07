@@ -1,5 +1,4 @@
 ﻿using System.Security.Cryptography;
-using System.Text;
 
 #pragma warning disable CA2000 // 丢失范围之前释放对象
 #pragma warning disable CA5401
@@ -8,64 +7,8 @@ namespace TUtility;
 /// <summary>安全算法</summary>
 public static class SecurityHelper
 {
+
     #region 哈希
-    [ThreadStatic]
-    private static MD5? _md5;
-    /// <summary>MD5散列</summary>
-    /// <param name="data"></param>
-    /// <returns></returns>
-    public static Byte[] MD5(this Byte[] data)
-    {
-        _md5 ??= System.Security.Cryptography.MD5.Create();
-
-        return _md5.ComputeHash(data);
-    }
-
-    /// <summary>MD5散列</summary>
-    /// <param name="data"></param>
-    /// <param name="encoding">字符串编码，默认UTF8</param>
-    /// <returns></returns>
-    public static unsafe String MD5(this String data, Encoding? encoding = null)
-    {
-        encoding ??= Encoding.UTF8;
-
-#if NETCOREAPP || NETSTANDARD2_1
-        Span<Byte> src = stackalloc Byte[data.Length * 3];
-        var len = encoding.GetBytes(data.AsSpan(), src);
-
-        Span<Byte> buf = stackalloc Byte[16];
-        _md5 ??= System.Security.Cryptography.MD5.Create();
-        _md5.TryComputeHash(src[..len], buf, out len);
-
-        return buf.ToHex();
-#else
-        var buf = MD5(encoding.GetBytes(data + ""));
-        return buf.ToHex();
-#endif
-    }
-
-    /// <summary>MD5散列</summary>
-    /// <param name="data"></param>
-    /// <param name="encoding">字符串编码，默认Default</param>
-    /// <returns></returns>
-    public static String MD5_16(this String data, Encoding? encoding = null)
-    {
-        encoding ??= Encoding.UTF8;
-
-        var buf = MD5(encoding.GetBytes(data + ""));
-        return buf.ToHex(0, 8);
-    }
-
-    /// <summary>计算文件的MD5散列</summary>
-    /// <param name="file"></param>
-    /// <returns></returns>
-    public static Byte[] MD5(this FileInfo file)
-    {
-        _md5 ??= System.Security.Cryptography.MD5.Create();
-
-        using var fs = file.OpenRead();
-        return _md5.ComputeHash(fs);
-    }
 
     /// <summary>Crc散列</summary>
     /// <param name="data"></param>

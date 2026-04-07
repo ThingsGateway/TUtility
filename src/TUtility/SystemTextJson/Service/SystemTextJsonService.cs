@@ -98,7 +98,7 @@ public class SystemTextJsonService
         AddConverter<SystemTextJsonSafeInt64Converter>(options, static () => new SystemTextJsonSafeInt64Converter());
         AddConverter<SystemTextJsonSafeUInt64Converter>(options, static () => new SystemTextJsonSafeUInt64Converter());
         AddConverter<SystemTextJsonEncodingConverter>(options, static () => new SystemTextJsonEncodingConverter());
-        
+
     }
 
     /// <summary>
@@ -266,7 +266,59 @@ public class SystemTextJsonService
         // 将 JsonNode 转回字符串，再反序列化
         return JsonSerializer.Deserialize(node, type, options ?? JsonSerializerOptions)!;
     }
+    /// <summary>
+    /// 反序列化 JSON 元素。
+    /// </summary>
+    /// <param name="sequence">JSON 元素。</param>
+    /// <param name="options">序列化选项。</param>
+    /// <returns>反序列化后的对象。</returns>
+    [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "<Pending>")]
+    [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling.", Justification = "<Pending>")]
+    public static T FromSystemTextJsonString<T>(ReadOnlySequence<byte> sequence, JsonSerializerOptions? options = null)
+    {
+        var reader = new Utf8JsonReader(sequence);
+        return JsonSerializer.Deserialize<T>(ref reader, options);
+    }
+    /// <summary>
+    /// 反序列化
+    /// </summary>
+    /// <param name="sequence"></param>
+    /// <param name="type"></param>
+    /// <param name="options"></param>
+    /// <returns></returns>
+    [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "<Pending>")]
+    [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling.", Justification = "<Pending>")]
+    public object FromSystemTextJsonString(ReadOnlySequence<byte> sequence, Type type, JsonSerializerOptions? options = null)
+    {
+        var reader = new Utf8JsonReader(sequence);
+        return JsonSerializer.Deserialize(ref reader, type, options ?? JsonSerializerOptions)!;
+    }
 
+    /// <summary>
+    /// 反序列化 JSON 元素。
+    /// </summary>
+    /// <param name="reader">JSON 元素。</param>
+    /// <param name="options">序列化选项。</param>
+    /// <returns>反序列化后的对象。</returns>
+    [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "<Pending>")]
+    [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling.", Justification = "<Pending>")]
+    public static T FromSystemTextJsonString<T>(Utf8JsonReader reader, JsonSerializerOptions? options = null)
+    {
+        return JsonSerializer.Deserialize<T>(ref reader, options);
+    }
+    /// <summary>
+    /// 反序列化 JSON 元素。
+    /// </summary>
+    /// <param name="reader">JSON 元素。</param>
+    /// <param name="type">目标类型。</param>
+    /// <param name="options">序列化选项。</param>
+    /// <returns>反序列化后的对象。</returns>
+    [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "<Pending>")]
+    [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling.", Justification = "<Pending>")]
+    public static object FromSystemTextJsonString(Utf8JsonReader reader, Type type, JsonSerializerOptions? options = null)
+    {
+        return JsonSerializer.Deserialize(ref reader, type, options);
+    }
     /// <summary>
     /// 反序列化
     /// </summary>

@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 using Xunit;
 
@@ -22,10 +21,10 @@ public class Murmur128Tests
         using var murmur = new Murmur128();
         var data = Encoding.UTF8.GetBytes("hello world");
         var result1 = murmur.ComputeHash(data);
-        
+
         murmur.Initialize();
         var result2 = murmur.ComputeHash(data);
-        
+
         Assert.Equal(result1, result2);
     }
 
@@ -34,10 +33,10 @@ public class Murmur128Tests
     {
         using var murmur = new Murmur128();
         var result1 = murmur.ComputeHash(Encoding.UTF8.GetBytes("hello"));
-        
+
         murmur.Initialize();
         var result2 = murmur.ComputeHash(Encoding.UTF8.GetBytes("world"));
-        
+
         Assert.NotEqual(result1, result2);
     }
 
@@ -46,11 +45,11 @@ public class Murmur128Tests
     {
         using var murmur1 = new Murmur128(0);
         using var murmur2 = new Murmur128(12345);
-        
+
         var data = Encoding.UTF8.GetBytes("test data");
         var result1 = murmur1.ComputeHash(data);
         var result2 = murmur2.ComputeHash(data);
-        
+
         Assert.NotEqual(result1, result2);
     }
 
@@ -89,10 +88,10 @@ public class Murmur128Tests
         using var murmur = new Murmur128();
         var data = Encoding.UTF8.GetBytes("test");
         var result1 = murmur.ComputeHash(data);
-        
+
         murmur.Initialize();
         var result2 = murmur.ComputeHash(data);
-        
+
         Assert.Equal(result1, result2);
     }
 
@@ -104,13 +103,13 @@ public class Murmur128Tests
     public void Hash_ShouldBeDeterministic()
     {
         var data = Encoding.UTF8.GetBytes("deterministic test");
-        
+
         using var murmur1 = new Murmur128(100);
         using var murmur2 = new Murmur128(100);
-        
+
         var result1 = murmur1.ComputeHash(data);
         var result2 = murmur2.ComputeHash(data);
-        
+
         Assert.Equal(result1, result2);
     }
 

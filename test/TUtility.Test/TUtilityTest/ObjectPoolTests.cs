@@ -37,10 +37,10 @@ public class ObjectPoolTests
     {
         var pool = new ObjectPool<TestObject>();
         var obj = new TestObject { Value = 42 };
-        
+
         pool.TryPut(obj);
         var result = pool.TryGet();
-        
+
         Assert.Same(obj, result);
         Assert.Equal(42, result!.Value);
     }
@@ -51,13 +51,13 @@ public class ObjectPoolTests
         var pool = new ObjectPool<TestObject>();
         var obj1 = new TestObject { Value = 1 };
         var obj2 = new TestObject { Value = 2 };
-        
+
         pool.TryPut(obj1);
         pool.TryPut(obj2);
-        
+
         var result1 = pool.TryGet();
         var result2 = pool.TryGet();
-        
+
         Assert.Equal(2, result1!.Value);
         Assert.Equal(1, result2!.Value);
     }
@@ -88,10 +88,10 @@ public class ObjectPoolTests
     {
         var pool = new ObjectPool<TestObject>();
         Assert.Equal(0, pool.FreeCount);
-        
+
         pool.TryPut(new TestObject());
         Assert.Equal(1, pool.FreeCount);
-        
+
         pool.TryPut(new TestObject());
         Assert.Equal(2, pool.FreeCount);
     }
@@ -106,9 +106,9 @@ public class ObjectPoolTests
         var pool = new ObjectPool<TestObject>();
         pool.TryPut(new TestObject());
         pool.TryPut(new TestObject());
-        
+
         Assert.Equal(2, pool.FreeCount);
-        
+
         pool.TryGet();
         Assert.Equal(1, pool.FreeCount);
     }
@@ -123,9 +123,9 @@ public class ObjectPoolTests
         var pool = new ObjectPool<TestObject>();
         pool.TryPut(new TestObject());
         pool.TryPut(new TestObject());
-        
+
         Assert.Equal(2, pool.FreeCount);
-        
+
         pool.Clear();
         Assert.Equal(0, pool.FreeCount);
     }
@@ -136,7 +136,7 @@ public class ObjectPoolTests
         var pool = new ObjectPool<TestObject>();
         pool.TryPut(new TestObject());
         pool.Clear();
-        
+
         var result = pool.TryGet();
         Assert.Null(result);
     }

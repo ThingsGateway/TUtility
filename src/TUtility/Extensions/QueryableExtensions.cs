@@ -21,18 +21,21 @@ public static class QueryableExtensions
     /// <param name="list">数据列表</param>
     /// <param name="basePageInput">参数</param>
     /// <param name="selector">选择器。</param>
+    /// <param name="count">总大小。</param>
     /// <returns>分页集合</returns>
-    public static PagedList<T2> ToPagedList<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T, T2>(this ICollection<T> list, BasePageInput basePageInput, Func<T, T2> selector)
+    public static PagedList<T2> ToPagedList<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T, T2>(this IEnumerable<T> list, BasePageInput basePageInput, Func<T, T2> selector, int? count = null)
     {
 
         int _PageIndex = basePageInput.Current;
         int _PageSize = basePageInput.Size;
-        var num = list.Count;
+#pragma warning disable CA1851 // “IEnumerable”集合可能的多个枚举
+        var num = count ?? (list is ICollection<T> values ? values.Count : list.Count());
         if (_PageSize <= 0) _PageSize = num;
         var pageConut = (double)num / _PageSize;
         int PageConut = (int)Math.Ceiling(pageConut);
 
         var result = list.Sort(basePageInput.SortField);
+#pragma warning restore CA1851 // “IEnumerable”集合可能的多个枚举
         if (PageConut >= _PageIndex)
         {
             result = result.Skip((_PageIndex - 1) * _PageSize).Take(_PageSize);
@@ -56,18 +59,21 @@ public static class QueryableExtensions
     /// </summary>
     /// <param name="list">数据列表</param>
     /// <param name="basePageInput">参数</param>
+    /// <param name="count">总大小。</param>
     /// <returns>分页集合</returns>
-    public static PagedList<T> ToPagedList<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(this ICollection<T> list, BasePageInput basePageInput)
+    public static PagedList<T> ToPagedList<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(this IEnumerable<T> list, BasePageInput basePageInput, int? count = null)
     {
 
         int _PageIndex = basePageInput.Current;
         int _PageSize = basePageInput.Size;
-        var num = list.Count;
+#pragma warning disable CA1851 // “IEnumerable”集合可能的多个枚举
+        var num = count ?? (list is ICollection<T> values ? values.Count : list.Count());
         if (_PageSize <= 0) _PageSize = num;
         var pageConut = (double)num / _PageSize;
         int PageConut = (int)Math.Ceiling(pageConut);
 
         var result = list.Sort(basePageInput.SortField);
+#pragma warning restore CA1851 // “IEnumerable”集合可能的多个枚举
         if (PageConut >= _PageIndex)
         {
             result = result.Skip((_PageIndex - 1) * _PageSize).Take(_PageSize);

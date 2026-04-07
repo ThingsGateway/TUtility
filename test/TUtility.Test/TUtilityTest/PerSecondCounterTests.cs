@@ -64,12 +64,12 @@ public class PerSecondCounterTests
     public void MaxPerSecondCount_ShouldTrackMaximum()
     {
         var counter = new PerSecondCounter();
-        
+
         for (int i = 0; i < 5; i++)
         {
             counter.Increment();
         }
-        
+
         Assert.Equal(5, counter.MaxPerSecondCount);
     }
 
@@ -88,12 +88,12 @@ public class PerSecondCounterTests
     public void GetTotalCount_AfterIncrements_ShouldReturnCorrectValue()
     {
         var counter = new PerSecondCounter();
-        
+
         for (int i = 0; i < 10; i++)
         {
             counter.Increment();
         }
-        
+
         Assert.Equal(10, counter.GetTotalCount());
     }
 
@@ -108,9 +108,9 @@ public class PerSecondCounterTests
         var tasks = Enumerable.Range(0, 100)
             .Select(_ => Task.Run(() => counter.Increment()))
             .ToArray();
-        
+
         await Task.WhenAll(tasks);
-        
+
         Assert.Equal(100, counter.LastSecondCount);
         Assert.Equal(100, counter.GetTotalCount());
     }
@@ -128,9 +128,9 @@ public class PerSecondCounterTests
                 }
             }))
             .ToArray();
-        
+
         await Task.WhenAll(tasks);
-        
+
         Assert.Equal(1000, counter.LastSecondCount);
         Assert.Equal(1000, counter.MaxPerSecondCount);
     }

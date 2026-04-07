@@ -239,7 +239,7 @@ public class NonBlockingDictionaryTests
             .Select(i => Task.Run(() => dict[i] = i))
             .ToArray();
         await Task.WhenAll(tasks);
-        
+
         Assert.Equal(100, dict.Count);
         for (int i = 0; i < 100; i++)
         {
@@ -252,18 +252,18 @@ public class NonBlockingDictionaryTests
     {
         var dict = new NonBlockingDictionary<int, int>();
         dict[0] = 0;
-        
+
         var writers = Enumerable.Range(0, 50)
             .Select(i => Task.Run(() => dict[i] = i))
             .ToList();
         var readers = Enumerable.Range(0, 50)
             .Select(_ => Task.Run(() => dict.TryGetValue(0, out _)))
             .ToList();
-        
+
         var allTasks = new List<Task>();
         allTasks.AddRange(writers);
         allTasks.AddRange(readers);
-        
+
         await Task.WhenAll(allTasks);
     }
 

@@ -67,7 +67,51 @@ public static class SystemTextJsonExtension
     {
         return SystemTextJsonService.FromSystemTextJsonString<T>(json, options);
     }
+    /// <summary>
+    /// 反序列化
+    /// </summary>
+    /// <typeparam name="T">目标类型。</typeparam>
+    /// <param name="json">JSON 字符串。</param>
+    /// <param name="options">序列化选项。</param>
+    /// <returns>反序列化后的对象。</returns>
+    public static T? FromSystemTextJsonString<T>(this Utf8JsonReader json, JsonSerializerOptions? options = null)
+    {
+        return SystemTextJsonService.FromSystemTextJsonString<T>(json, options);
+    }
+    /// <summary>
+    /// 反序列化
+    /// </summary>
+    /// <typeparam name="T">目标类型。</typeparam>
+    /// <param name="json">JSON 字符串。</param>
+    /// <param name="options">序列化选项。</param>
+    /// <returns>反序列化后的对象。</returns>
+    public static T? FromSystemTextJsonString<T>(this ReadOnlySequence<byte> json, JsonSerializerOptions? options = null)
+    {
+        return SystemTextJsonService.FromSystemTextJsonString<T>(json, options);
+    }
 
+    /// <summary>
+    /// 反序列化
+    /// </summary>
+    /// <param name="type">目标类型。</param>
+    /// <param name="json">JSON 字符串。</param>
+    /// <param name="options">序列化选项。</param>
+    /// <returns>反序列化后的对象。</returns>
+    public static object FromSystemTextJsonString(this Utf8JsonReader json, Type type, JsonSerializerOptions? options = null)
+    {
+        return SystemTextJsonService.FromSystemTextJsonString(json, type, options);
+    }
+    /// <summary>
+    /// 反序列化
+    /// </summary>
+    /// <param name="type">目标类型。</param>
+    /// <param name="json">JSON 字符串。</param>
+    /// <param name="options">序列化选项。</param>
+    /// <returns>反序列化后的对象。</returns>
+    public static object FromSystemTextJsonString(this ReadOnlySequence<byte> json, Type type, JsonSerializerOptions? options = null)
+    {
+        return SystemTextJsonService.FromSystemTextJsonString(json, type, options);
+    }
     /// <summary>
     /// 序列化
     /// </summary>

@@ -61,7 +61,7 @@ public class RSAHelperTests
         var parameters = rsa.ExportParameters(false);
         var written = RSAHelper.WriteParameters(parameters);
         var read = RSAHelper.ReadParameters(written);
-        
+
         Assert.Equal(parameters.Modulus, read.Modulus);
         Assert.Equal(parameters.Exponent, read.Exponent);
     }
@@ -73,7 +73,7 @@ public class RSAHelperTests
         var parameters = rsa.ExportParameters(true);
         var written = RSAHelper.WriteParameters(parameters);
         var read = RSAHelper.ReadParameters(written);
-        
+
         Assert.Equal(parameters.Modulus, read.Modulus);
         Assert.Equal(parameters.Exponent, read.Exponent);
         Assert.Equal(parameters.D, read.D);
@@ -97,10 +97,10 @@ public class RSAHelperTests
     {
         var keys = RSAHelper.GenerateKey(2048);
         var data = "hello world"u8.ToArray();
-        
+
         var encrypted = RSAHelper.Encrypt(data, keys[1]);
         var decrypted = RSAHelper.Decrypt(encrypted, keys[0]);
-        
+
         Assert.Equal(data, decrypted);
     }
 
@@ -109,7 +109,7 @@ public class RSAHelperTests
     {
         var keys = RSAHelper.GenerateKey(2048);
         var data = "hello world"u8.ToArray();
-        
+
         var encrypted = RSAHelper.Encrypt(data, keys[0]);
         Assert.NotNull(encrypted);
         Assert.NotEqual(data, encrypted);
@@ -120,7 +120,7 @@ public class RSAHelperTests
     {
         var keys = RSAHelper.GenerateKey(2048);
         var data = Array.Empty<byte>();
-        
+
         var encrypted = RSAHelper.Encrypt(data, keys[1]);
         Assert.NotNull(encrypted);
     }
@@ -134,10 +134,10 @@ public class RSAHelperTests
     {
         var keys = RSAHelper.GenerateKey(2048);
         var data = "hello world"u8.ToArray();
-        
+
         var signature = RSAHelper.SignSha256(data, keys[0]);
         var result = RSAHelper.VerifySha256(data, keys[1], signature);
-        
+
         Assert.True(result);
     }
 
@@ -146,10 +146,10 @@ public class RSAHelperTests
     {
         var keys = RSAHelper.GenerateKey(2048);
         var data = "hello world"u8.ToArray();
-        
+
         var signature = RSAHelper.SignSha384(data, keys[0]);
         var result = RSAHelper.VerifySha384(data, keys[1], signature);
-        
+
         Assert.True(result);
     }
 
@@ -158,10 +158,10 @@ public class RSAHelperTests
     {
         var keys = RSAHelper.GenerateKey(2048);
         var data = "hello world"u8.ToArray();
-        
+
         var signature = RSAHelper.SignSha512(data, keys[0]);
         var result = RSAHelper.VerifySha512(data, keys[1], signature);
-        
+
         Assert.True(result);
     }
 
@@ -171,10 +171,10 @@ public class RSAHelperTests
         var keys = RSAHelper.GenerateKey(2048);
         var data = "hello world"u8.ToArray();
         var tamperedData = "hello world!"u8.ToArray();
-        
+
         var signature = RSAHelper.SignSha256(data, keys[0]);
         var result = RSAHelper.VerifySha256(tamperedData, keys[1], signature);
-        
+
         Assert.False(result);
     }
 

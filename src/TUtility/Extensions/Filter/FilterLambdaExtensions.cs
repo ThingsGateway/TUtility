@@ -72,6 +72,7 @@ public static partial class LambdaExtensions
     /// <param name="comparison"><para lang="zh"><see cref="StringComparison"/> 实例，此方法不支持 EFCore Where 查询</para><para lang="en"><see cref="StringComparison"/> instance, this method does not support EFCore Where query</para></param>
     public static Expression<Func<TItem, bool>> GetFilterLambda<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TItem>(this ConditionalModel filter, StringComparison? comparison = null)
     {
+        if (filter == null) return null;
         var express = new List<Expression<Func<TItem, bool>>>();
         if (filter.ConditionalModels.Count > 0)
         {

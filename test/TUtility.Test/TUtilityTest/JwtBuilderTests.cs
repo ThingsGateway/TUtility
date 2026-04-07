@@ -12,7 +12,7 @@ public class JwtBuilderTests
     public void JwtBuilder_DefaultProperties_ShouldHaveExpectedValues()
     {
         var builder = new JwtBuilder();
-        
+
         Assert.Null(builder.Issuer);
         Assert.Null(builder.Subject);
         Assert.Null(builder.Audience);
@@ -33,7 +33,7 @@ public class JwtBuilderTests
             Secret = TestSecret,
             Id = "test-id"
         };
-        
+
         Assert.Equal("test-issuer", builder.Issuer);
         Assert.Equal("test-subject", builder.Subject);
         Assert.Equal("test-audience", builder.Audience);
@@ -46,7 +46,7 @@ public class JwtBuilderTests
     {
         var builder = new JwtBuilder();
         builder["custom-claim"] = "custom-value";
-        
+
         Assert.Equal("custom-value", builder["custom-claim"]);
     }
 
@@ -69,7 +69,7 @@ public class JwtBuilderTests
             Subject = "user123",
             Secret = TestSecret
         };
-        
+
         var payload = new { name = "test" };
         var token = builder.Encode(payload);
         Assert.False(string.IsNullOrEmpty(token));
@@ -86,7 +86,7 @@ public class JwtBuilderTests
         };
         builder["role"] = "admin";
         builder["permission"] = "read";
-        
+
         var payload = new { name = "test" };
         var token = builder.Encode(payload);
         Assert.False(string.IsNullOrEmpty(token));
@@ -99,7 +99,7 @@ public class JwtBuilderTests
         {
             Subject = "user123"
         };
-        
+
         var payload = new { name = "test" };
         Assert.Throws<ArgumentNullException>(() => builder.Encode(payload));
     }
@@ -112,13 +112,13 @@ public class JwtBuilderTests
             Subject = "user123",
             Secret = TestSecret
         };
-        
+
         var payload = new { role = "admin", name = "test" };
         var token = original.Encode(payload);
-        
+
         var decoder = new JwtBuilder { Secret = TestSecret };
         var result = decoder.TryDecode(token, out var message);
-        
+
         Assert.True(result);
         Assert.Null(message);
         Assert.Equal("user123", decoder.Subject);
@@ -145,13 +145,13 @@ public class JwtBuilderTests
             Subject = "user123",
             Secret = TestSecret
         };
-        
+
         var payload = new { name = "test" };
         var token = original.Encode(payload);
-        
+
         var decoder = new JwtBuilder { Secret = "wrong-secret" };
         var result = decoder.TryDecode(token, out var message);
-        
+
         Assert.False(result);
     }
 
@@ -168,7 +168,7 @@ public class JwtBuilderTests
             Secret = TestSecret,
             Algorithm = "HS256"
         };
-        
+
         var payload = new { name = "test" };
         var token = builder.Encode(payload);
         Assert.False(string.IsNullOrEmpty(token));
@@ -183,7 +183,7 @@ public class JwtBuilderTests
             Secret = TestSecret,
             Algorithm = "HS384"
         };
-        
+
         var payload = new { name = "test" };
         var token = builder.Encode(payload);
         Assert.False(string.IsNullOrEmpty(token));
@@ -198,7 +198,7 @@ public class JwtBuilderTests
             Secret = TestSecret,
             Algorithm = "HS512"
         };
-        
+
         var payload = new { name = "test" };
         var token = builder.Encode(payload);
         Assert.False(string.IsNullOrEmpty(token));
@@ -229,13 +229,13 @@ public class JwtBuilderTests
             Subject = "user123",
             Secret = TestSecret
         };
-        
+
         var payload = new { name = "test" };
         var token = builder.Encode(payload);
-        
+
         var parser = new JwtBuilder();
         var parts = parser.Parse(token);
-        
+
         Assert.NotNull(parts);
         Assert.Equal(3, parts.Length);
         Assert.Equal("user123", parser.Subject);
@@ -246,7 +246,7 @@ public class JwtBuilderTests
     {
         var parser = new JwtBuilder();
         var parts = parser.Parse("invalid-token");
-        
+
         Assert.Null(parts);
     }
 

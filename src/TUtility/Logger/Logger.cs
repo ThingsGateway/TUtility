@@ -5,7 +5,7 @@ namespace TUtility.Log;
 
 /// <summary>日志基类。提供日志的基本实现</summary>
 [EditorBrowsable(EditorBrowsableState.Advanced)]
-public abstract class Logger : SafetyDestructionAsyncDisposableObject, ILog
+public abstract class Logger : SafetyAsyncDisposableObject, ILog
 {
     private LogLevel? _Level;
     /// <summary>日志等级，只输出大于等于该级别的日志，默认Info</summary>

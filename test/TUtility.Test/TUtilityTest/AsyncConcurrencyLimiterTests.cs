@@ -43,16 +43,16 @@ public class AsyncConcurrencyLimiterTests
     public async Task WaitAsync_ExceedsLimit_ShouldWait()
     {
         var limiter = new AsyncConcurrencyLimiter(2);
-        
+
         await limiter.WaitAsync();
         await limiter.WaitAsync();
-        
+
         var task = limiter.WaitAsync();
         Assert.False(task.IsCompleted);
-        
+
         limiter.Release();
         await task;
-        
+
         limiter.Dispose();
     }
 
@@ -60,15 +60,15 @@ public class AsyncConcurrencyLimiterTests
     public async Task Release_ShouldAllowNextWaiter()
     {
         var limiter = new AsyncConcurrencyLimiter(1);
-        
+
         await limiter.WaitAsync();
-        
+
         var task = limiter.WaitAsync();
         Assert.False(task.IsCompleted);
-        
+
         limiter.Release();
         await task;
-        
+
         limiter.Dispose();
     }
 
@@ -77,9 +77,9 @@ public class AsyncConcurrencyLimiterTests
     {
         var limiter = new AsyncConcurrencyLimiter(1);
         var results = new List<int>();
-        
+
         await limiter.WaitAsync();
-        
+
         var tasks = new List<Task>();
         for (int i = 0; i < 5; i++)
         {
@@ -91,13 +91,13 @@ public class AsyncConcurrencyLimiterTests
                 limiter.Release();
             }));
         }
-        
+
         await Task.Delay(10);
         limiter.Release();
-        
+
         await Task.WhenAll(tasks);
         Assert.Equal(5, results.Count);
-        
+
         limiter.Dispose();
     }
 
@@ -117,7 +117,7 @@ public class AsyncConcurrencyLimiterTests
     {
         var limiter = new AsyncConcurrencyLimiter(5);
         limiter.Dispose();
-        
+
         await Assert.ThrowsAsync<ObjectDisposedException>(() => limiter.WaitAsync().AsTask());
     }
 
@@ -141,29 +141,29 @@ public class AsyncConcurrencyLimiterTests
         var currentCount = 0;
         var maxObservedCount = 0;
         var lockObj = new object();
-        
+
         var tasks = Enumerable.Range(0, 100).Select(async _ =>
         {
             await limiter.WaitAsync();
-            
+
             lock (lockObj)
             {
                 currentCount++;
                 maxObservedCount = Math.Max(maxObservedCount, currentCount);
             }
-            
+
             await Task.Delay(10);
-            
+
             lock (lockObj)
             {
                 currentCount--;
             }
-            
+
             limiter.Release();
         }).ToArray();
-        
+
         await Task.WhenAll(tasks);
-        
+
         Assert.True(maxObservedCount <= maxCount);
         limiter.Dispose();
     }
