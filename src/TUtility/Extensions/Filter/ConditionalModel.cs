@@ -8,6 +8,8 @@
 //  QQ群：605534569
 //------------------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace TUtility.Extension;
 
 /// <summary>
@@ -26,10 +28,13 @@ public class ConditionalModel
     public string FieldName { get; set; }
     /// <summary>字段值</summary>
     public object FieldValue { get; set; }
+
     /// <summary>条件类型</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<ConditionalType>))]
     public ConditionalType ConditionalType { get; set; }
 
     /// <summary>连接类型</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<WhereType>))]
     public WhereType WhereType { get; set; }
 
     /// <summary>子条件列表</summary>

@@ -42,7 +42,7 @@ public class SystemTextJsonService
     /// <param name="ignoreNull">是否忽略空值。</param>
     /// <param name="camelCase">是否使用驼峰命名。</param>
     /// <returns>JSON 序列化选项。</returns>
-    public static JsonSerializerOptions GetOptions(bool writeIndented, bool ignoreNull, bool camelCase = false)
+    public static JsonSerializerOptions GetOptions(bool writeIndented, bool ignoreNull, bool camelCase = true)
     {
         var key = $"{writeIndented}_{ignoreNull}_{camelCase}";
         lock (_optionsCache)
@@ -149,7 +149,13 @@ public class SystemTextJsonService
         NoneIndentedOptions = GetOptions(false, false);
         IgnoreNullIndentedOptions = GetOptions(true, true);
         IgnoreNullNoneIndentedOptions = GetOptions(false, true);
+
+
         JsonSerializerOptions = new JsonSerializerOptions(CreateBaseOptions());
+        JsonSerializerOptions.WriteIndented = false;
+        JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+        JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+
         foreach (var item in _addedResolvers)
         {
             AddResolver(item);
@@ -293,7 +299,20 @@ public class SystemTextJsonService
         var reader = new Utf8JsonReader(sequence);
         return JsonSerializer.Deserialize(ref reader, type, options ?? JsonSerializerOptions)!;
     }
-
+    /// <summary>
+    /// 反序列化
+    /// </summary>
+    /// <param name="sequence"></param>
+    /// <param name="type"></param>
+    /// <param name="options"></param>
+    /// <returns></returns>
+    [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "<Pending>")]
+    [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling.", Justification = "<Pending>")]
+    public object FromSystemTextJsonString(ReadOnlySpan<byte> sequence, Type type, JsonSerializerOptions? options = null)
+    {
+        var reader = new Utf8JsonReader(sequence);
+        return JsonSerializer.Deserialize(ref reader, type, options ?? JsonSerializerOptions)!;
+    }
     /// <summary>
     /// 反序列化 JSON 元素。
     /// </summary>

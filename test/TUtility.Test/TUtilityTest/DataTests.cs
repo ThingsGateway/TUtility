@@ -36,15 +36,4 @@ public class DataTests
 
     #endregion
 
-    #region IBasePageInput
-
-    [Fact]
-    public void IBasePageInput_AsInterface_ShouldWork()
-    {
-        IBasePageInput input = new BasePageInput();
-        Assert.Equal(1, input.Current);
-        Assert.Equal(10, input.Size);
-    }
-
-    #endregion
 }

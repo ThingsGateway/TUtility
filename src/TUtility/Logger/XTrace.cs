@@ -117,7 +117,7 @@ public static class XTrace
 
             _initing = Environment.CurrentManagedThreadId;
 
-            _Log = TextFileLog.Create(LogPath);
+            _Log = new XTraceTextFileLog(LogPath, false);
 
             _initing = 0;
         }
