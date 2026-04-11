@@ -78,31 +78,6 @@ public static class PropertyInfoExtensions
         return (obj, value) => field.SetValue(obj, value);
     }
 
-    private static Action<object, object?> CreateSetterGeneric<TTarget, TValue>(MethodInfo method)
-    {
-        var setter = (Action<TTarget, TValue>)method.CreateDelegate(typeof(Action<TTarget, TValue>));
-
-        if (typeof(TValue).IsValueType)
-        {
-            return (obj, value) =>
-            {
-                if (value == null)
-                {
-                    setter((TTarget)obj, default!);
-                }
-                else
-                {
-                    setter((TTarget)obj, (TValue)value);
-                }
-            };
-        }
-
-        return (obj, value) =>
-        {
-            setter((TTarget)obj, (TValue)value!);
-        };
-    }
-
     private static Func<object, object?> CreateGetterCompile(PropertyInfo prop)
     {
         var instanceParam = Expression.Parameter(typeof(object), "target");

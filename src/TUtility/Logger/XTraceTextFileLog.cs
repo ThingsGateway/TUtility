@@ -1,11 +1,9 @@
-using System.Collections.Concurrent;
 using System.Text;
-using TouchSocket.Core;
 
 namespace TUtility.Log;
 
 /// <summary>文本文件日志类。提供向文本文件写日志的能力</summary>
-public class XTraceTextFileLog:  TextFileLog
+public class XTraceTextFileLog : TextFileLog
 {
     /// <inheritdoc/>
     protected internal XTraceTextFileLog(string path, bool isfile, string? fileFormat = null) : base(path, isfile, fileFormat)

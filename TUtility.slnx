@@ -10,6 +10,7 @@
     <Project Path="analyzer/TUtility.Analyzer/TUtility.Analyzer.csproj" />
     <Project Path="analyzer/TUtility.Generator/TUtility.Generator.csproj" />
   </Folder>
+  <Folder Name="/benchmark/" />
   <Folder Name="/props/">
     <File Path=".editorconfig" />
     <File Path=".gitignore" />

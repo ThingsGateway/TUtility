@@ -25,6 +25,7 @@ public class ConsoleLog : Logger
     /// <param name="disposing">是否正在释放。</param>
     protected override async Task SafetyDisposeAsync(bool disposing)
     {
+        if (this == Default) return;
         await _Timer.SafeDisposeAsync().ConfigureAwait(false);
         await base.SafetyDisposeAsync(disposing).ConfigureAwait(false);
     }

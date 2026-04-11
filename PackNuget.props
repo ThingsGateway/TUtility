@@ -1,5 +1,11 @@
 <Project>
-
+	
+	<PropertyGroup Condition="'$(DisableDebugSymbols)' != 'true'">
+		<DebugSymbols>True</DebugSymbols>
+		<DebugType>Embedded</DebugType>
+		<EmbedAllSources>True</EmbedAllSources>
+	</PropertyGroup>
+	
 	<PropertyGroup>
 
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>

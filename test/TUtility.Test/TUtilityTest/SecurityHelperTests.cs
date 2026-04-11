@@ -11,14 +11,14 @@ public class SecurityHelperTests
     public void MD5_ByteArray_ShouldReturnCorrectHash()
     {
         var data = Encoding.UTF8.GetBytes("hello world");
-        var hash = MD5Helper.Encrypt(data);
+        var hash = MD5Helper.Encrypt(data, false, true);
         Assert.Equal(16, hash.Length);
     }
 
     [Fact]
     public void MD5_String_ShouldReturnCorrectHash()
     {
-        var hash = MD5Helper.Encrypt("hello world");
+        var hash = MD5Helper.Encrypt("hello world", true);
         Assert.Equal(32, hash.Length);
         Assert.Equal("5EB63BBBE01EEED093CB22BB8F5ACDC3", hash);
     }
@@ -26,7 +26,7 @@ public class SecurityHelperTests
     [Fact]
     public void MD5_EmptyString_ShouldReturnCorrectHash()
     {
-        var hash = MD5Helper.Encrypt("");
+        var hash = MD5Helper.Encrypt("", true, false);
         Assert.Equal("D41D8CD98F00B204E9800998ECF8427E", hash);
     }
 

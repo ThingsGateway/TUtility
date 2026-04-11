@@ -13,7 +13,7 @@ namespace TUtility;
 /// <summary>
 /// 全局分页查询输入参数
 /// </summary>
-public class BasePageInput: BaseInput
+public class BasePageInput : BaseInput
 {
     /// <summary>
     /// 当前页码
