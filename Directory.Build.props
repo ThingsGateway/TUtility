@@ -25,7 +25,6 @@
 			CS8765;CS8603;CS8602;CS8600;CS8601;
 
 		</NoWarn>
-		<TouchSocketVersion>4.2.1</TouchSocketVersion>
 		<TUtilityVersion>1.9.32</TUtilityVersion>
 		
 		<LangVersion>preview</LangVersion>
