@@ -8,11 +8,14 @@
 //  QQ群：605534569
 //------------------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace TUtility;
 
 /// <summary>
 /// Bcd格式化值
 /// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<BcdFormatEnum>))]
 public enum BcdFormatEnum
 {
     /// <inheritdoc/>

@@ -8,6 +8,7 @@
 //  QQ群：605534569
 //------------------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
 namespace TUtility;
@@ -16,6 +17,7 @@ namespace TUtility;
 /// <summary>
 /// 数据类型
 /// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<DataTypeEnum>))]
 public enum DataTypeEnum : byte
 {
     /// <inheritdoc/>

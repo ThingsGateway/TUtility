@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 //------------------------------------------------------------------------------
 //  此代码版权声明为全文件覆盖，如有原作者特别声明，会在下方手动补充
 //  此代码版权（除特别声明外的代码）归作者本人Diego所有
@@ -16,6 +17,7 @@ namespace TUtility.Extension;
 /// <summary>
 /// 排序顺序。
 /// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SortOrder>))]
 public enum SortOrder
 {
     /// <summary>未设置</summary>

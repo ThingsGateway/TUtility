@@ -8,11 +8,14 @@
 //  QQ群：605534569
 //------------------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace TUtility;
 
 /// <summary>
 /// 通道类型
 /// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ChannelTypeEnum>))]
 public enum ChannelTypeEnum
 {
     /// <summary>

@@ -66,7 +66,7 @@ public static class TextFileReader
     public static OperResult<string[]> GetLogFiles(string directoryPath)
     {
         OperResult<string[]> result = new(); // 初始化结果对象
-        directoryPath = Path.Combine(AppContext.BaseDirectory, directoryPath);
+        directoryPath = Path.Combine(directoryPath);
         // 检查目录是否存在
         if (!Directory.Exists(directoryPath))
         {
@@ -109,7 +109,6 @@ public static class TextFileReader
     /// <returns>日志数据结果。</returns>
     public static OperResult<LogData[]> LastLogData(string file, TouchSocket.Core.LogLevel logLevel, int lineCount = 200)
     {
-        file = Path.Combine(AppContext.BaseDirectory, file);
         if (!File.Exists(file))
             return new OperResult<LogData[]>("The file path is invalid");
 

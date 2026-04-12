@@ -242,7 +242,7 @@ public class SystemTextJsonService
     [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling.", Justification = "<Pending>")]
     public object FromSystemTextJsonString(string json, Type type, JsonSerializerOptions? options = null)
     {
-        if (json == null) return null;
+        if (json.IsNullOrEmpty()) return null;
         return JsonSerializer.Deserialize(json, type, options ?? JsonSerializerOptions)!;
     }
     /// <summary>

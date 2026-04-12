@@ -1,8 +1,10 @@
 ﻿using System.Runtime.InteropServices;
+using System.Text.Json.Serialization;
 
 namespace TUtility;
 
 /// <summary>系统电源状态</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<PowerLineStatus>))]
 public enum PowerLineStatus
 {
     /// <summary>脱机状态</summary>

@@ -117,7 +117,7 @@ public static class LinqHelper
     }
 
     /// <inheritdoc/>
-    public static void RemoveWhere<T>(this ICollection<T> @this, Func<T, bool> @where)
+    public static void RemoveWhere<T>(this List<T> @this, Func<T, bool> @where)
     {
         var del = new List<T>();
         foreach (var obj in @this.Where(where))

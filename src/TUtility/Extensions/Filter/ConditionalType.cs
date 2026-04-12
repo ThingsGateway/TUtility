@@ -8,11 +8,14 @@
 //  QQ群：605534569
 //------------------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace TUtility.Extension;
 
 /// <summary>
 /// 条件类型枚举。
 /// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ConditionalType>))]
 public enum ConditionalType
 {
     /// <summary>等于</summary>

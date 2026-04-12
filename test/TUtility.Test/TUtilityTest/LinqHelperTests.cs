@@ -154,7 +154,7 @@ public class LinqHelperTests
     [Fact]
     public void RemoveWhere_ShouldRemoveMatchingItems()
     {
-        ICollection<int> list = new List<int> { 1, 2, 3, 4, 5 };
+       var list = new List<int> { 1, 2, 3, 4, 5 };
         list.RemoveWhere(x => x > 3);
         Assert.Equal(3, list.Count);
         Assert.DoesNotContain(4, list);
@@ -164,7 +164,7 @@ public class LinqHelperTests
     [Fact]
     public void RemoveWhere_NoMatch_ShouldNotRemoveAnything()
     {
-        ICollection<int> list = new List<int> { 1, 2, 3 };
+        var list = new List<int> { 1, 2, 3 };
         list.RemoveWhere(x => x > 10);
         Assert.Equal(3, list.Count);
     }

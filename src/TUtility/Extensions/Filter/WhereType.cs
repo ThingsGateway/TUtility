@@ -8,11 +8,14 @@
 //  QQ群：605534569
 //------------------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace TUtility.Extension;
 
 /// <summary>
 /// 连接类型枚举。
 /// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<WhereType>))]
 public enum WhereType
 {
     /// <summary>与</summary>
