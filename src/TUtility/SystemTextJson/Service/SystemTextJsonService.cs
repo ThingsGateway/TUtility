@@ -42,7 +42,7 @@ public class SystemTextJsonService
     /// <param name="ignoreNull">是否忽略空值。</param>
     /// <param name="camelCase">是否使用驼峰命名。</param>
     /// <returns>JSON 序列化选项。</returns>
-    public static JsonSerializerOptions GetOptions(bool writeIndented, bool ignoreNull, bool camelCase = true)
+    public static JsonSerializerOptions GetOptions(bool writeIndented, bool ignoreNull, bool camelCase = false)
     {
         var key = $"{writeIndented}_{ignoreNull}_{camelCase}";
         lock (_optionsCache)
@@ -56,7 +56,7 @@ public class SystemTextJsonService
                 ? JsonIgnoreCondition.WhenWritingNull
                 : JsonIgnoreCondition.Never;
             options.PropertyNamingPolicy = camelCase ? JsonNamingPolicy.CamelCase : null;
-
+            options.PropertyNameCaseInsensitive = true;
             _optionsCache[key] = options;
             return options;
         }
