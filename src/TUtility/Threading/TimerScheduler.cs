@@ -174,7 +174,10 @@ public class TimerScheduler : IDisposable
             list.Add(timer);
 
             Timers = list.ToArray();
-            minPeriod = Math.Min(minPeriod, timer.Period);
+            if (timer.Crons == null)
+            {
+                minPeriod = Math.Min(minPeriod, timer.Period);
+            }
             Count++;
 
             if (thread == null)
@@ -329,8 +332,10 @@ public class TimerScheduler : IDisposable
 
         if (ts > 0)
         {
-            // 缩小间隔，便于快速调用
-            if (ts < _period) _period = (Int32)ts;
+            if (timer.Crons == null)
+            {// 缩小间隔，便于快速调用
+                if (ts < _period) _period = (Int32)ts;
+            }
 
             return false;
         }
