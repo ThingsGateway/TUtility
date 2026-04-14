@@ -22,6 +22,11 @@ public class TextFileLog : Logger
     /// <summary>日志文件备份。超过备份数后，最旧的文件将被删除，默认10，0表示不限制个数</summary>
     public Int32 Backups { get; set; } = 10;
 
+    /// <summary>
+    /// 缓存字典的键。每个目录的日志实例应该只有一个
+    /// </summary>
+    public string CacheKey { get; private set; }
+
     private readonly Boolean _isFile;
     private string _ext = "log";
     #endregion
@@ -66,7 +71,12 @@ public class TextFileLog : Logger
         if (string.IsNullOrEmpty(path)) path = "Log";
 
         var key = path + fileFormat;
-        return cache.GetOrAdd(key, k => new TextFileLog(path, false, fileFormat));
+        return cache.GetOrAdd(key, k =>
+        {
+            var log = new TextFileLog(path, false, fileFormat);
+            log.CacheKey = key;
+            return log;
+        });
     }
 
     /// <summary>每个目录的日志实例应该只有一个，所以采用静态创建</summary>
@@ -77,7 +87,12 @@ public class TextFileLog : Logger
     {
         if (string.IsNullOrEmpty(path)) throw new ArgumentNullException(nameof(path));
 
-        return cache.GetOrAdd(path, k => new TextFileLog(k, true));
+        return cache.GetOrAdd(path, k =>
+        {
+            var log = new TextFileLog(path, true);
+            log.CacheKey = path;
+            return log;
+        });
     }
     /// <summary>
     /// 安全异步释放资源。
@@ -88,6 +103,7 @@ public class TextFileLog : Logger
         await _Timer.DisposeAsync().ConfigureAwait(false);
         await _WriteTimer.DisposeAsync().ConfigureAwait(false);
         WriteAndClose(DateTime.MinValue);
+        cache.TryRemove(CacheKey, out _);
         await base.SafetyDisposeAsync(disposing).ConfigureAwait(false);
     }
 

@@ -3,7 +3,7 @@ using System.Text;
 namespace TUtility.Log;
 
 /// <summary>文本文件日志类。提供向文本文件写日志的能力</summary>
-public class XTraceTextFileLog : TextFileLog
+internal class XTraceTextFileLog : TextFileLog
 {
     /// <inheritdoc/>
     protected internal XTraceTextFileLog(string path, bool isfile, string? fileFormat = null) : base(path, isfile, fileFormat)
