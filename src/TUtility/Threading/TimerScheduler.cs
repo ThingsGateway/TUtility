@@ -277,6 +277,11 @@ public class TimerScheduler : IDisposable
                         timer.Calling = true;
                         if (timer.IsAsyncTask)
                         {
+                            if (timer.Task != null)
+                            {
+                                if (!timer.Task.IsCompleted)
+                                    timer.Task.GetAwaiter().GetResult();
+                            }
                             ExecuteAsync(timer);
                         }
                         else if (!timer.Async)
@@ -385,7 +390,7 @@ public class TimerScheduler : IDisposable
     private static void ExecuteAsync(TimerX timer)
     {
 #pragma warning disable CA2008 // 不要在未传递 TaskScheduler 的情况下创建任务
-        timer.Task = Task.Factory.StartNew(() => ExecuteAsync(timer));
+        timer.Task = Task.Factory.StartNew(static (state) => ExecuteAsync((TimerX)state!), timer);
 #pragma warning restore CA2008 // 不要在未传递 TaskScheduler 的情况下创建任务
         static async PooledTask ExecuteAsync(TimerX timer)
         {

@@ -9,6 +9,7 @@
 //------------------------------------------------------------------------------
 
 using System.Text;
+using System.Text.Json.Serialization;
 using TouchSocket.Core;
 using TUtility;
 
@@ -27,6 +28,7 @@ public class LogData
     /// <summary>
     /// 级别
     /// </summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<LogLevel>))]
     public LogLevel LogLevel { get; set; }
 
     /// <summary>
@@ -253,6 +255,11 @@ public static class TextFileReader
     private static bool ParseLogLine(ReadOnlySpan<char> line, out LogData log)
     {
         log = default!;
+        // 移除开头的 BOM 字符
+        if (line.Length > 0 && line[0] == '\uFEFF')
+        {
+            line = line.Slice(1);
+        }
 
         int p1 = line.IndexOf('\t');
         if (p1 < 0) return false;

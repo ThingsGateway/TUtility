@@ -98,7 +98,7 @@ public class SystemTextJsonService
         AddConverter<SystemTextJsonSafeInt64Converter>(options, static () => new SystemTextJsonSafeInt64Converter());
         AddConverter<SystemTextJsonSafeUInt64Converter>(options, static () => new SystemTextJsonSafeUInt64Converter());
         AddConverter<SystemTextJsonEncodingConverter>(options, static () => new SystemTextJsonEncodingConverter());
-
+        AddConverter<JsonStringEnumConverter<LogLevel>>(options, static () => new JsonStringEnumConverter<LogLevel>());
     }
 
     /// <summary>

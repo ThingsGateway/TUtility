@@ -12,13 +12,14 @@ public static class ConfigurationBuilderExtensions
     /// 添加 JSON 目录中的所有配置文件。
     /// </summary>
     /// <param name="builder">配置构建器。</param>
+    /// <param name="environmentName">当前环境名称。</param>
     /// <param name="directories">目录列表。</param>
     /// <returns>配置构建器。</returns>
     public static IConfigurationBuilder AddJsonDirectories(
         this IConfigurationBuilder builder,
+        string environmentName,
         params string[] directories)
     {
-
         foreach (var dir in directories)
         {
             var path = string.IsNullOrEmpty(dir)
@@ -28,7 +29,18 @@ public static class ConfigurationBuilderExtensions
             if (!Directory.Exists(path))
                 continue;
 
-            foreach (var file in Directory.GetFiles(path, "*.json", SearchOption.TopDirectoryOnly).OrderBy(u => Path.GetFileName(u).Length))
+            var files = Directory.GetFiles(path, "*.json", SearchOption.TopDirectoryOnly);
+
+            // 先加载基础文件（排除环境文件）
+            foreach (var file in files.Where(f =>
+                         !Path.GetFileNameWithoutExtension(f).Contains('.')))
+            {
+                builder.AddJsonFile(file, optional: true, reloadOnChange: true);
+            }
+
+            // 再加载当前环境文件
+            foreach (var file in files.Where(f =>
+                         Path.GetFileName(f).EndsWith($".{environmentName}.json", StringComparison.OrdinalIgnoreCase)))
             {
                 builder.AddJsonFile(file, optional: true, reloadOnChange: true);
             }
@@ -61,7 +73,7 @@ public static class ConfigurationBuilderExtensions
 
             if (dirs != null)
             {
-                build.AddJsonDirectories(dirs);
+                build.AddJsonDirectories(App.HostingEnvironment.EnvironmentName, dirs);
             }
         });
         return builder;

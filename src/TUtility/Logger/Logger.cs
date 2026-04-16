@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json.Serialization;
 using TouchSocket.Core;
 
 namespace TUtility.Log;
@@ -9,6 +10,7 @@ public abstract class Logger : SafetyAsyncDisposableObject, ILog
 {
     private LogLevel? _Level;
     /// <summary>日志等级，只输出大于等于该级别的日志，默认Info</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<LogLevel>))]
     public virtual LogLevel LogLevel
     {
         get

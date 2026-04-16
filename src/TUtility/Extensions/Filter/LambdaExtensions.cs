@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using TUtility.StringExtension;
 //------------------------------------------------------------------------------
 //  此代码版权声明为全文件覆盖，如有原作者特别声明，会在下方手动补充
 //  此代码版权（除特别声明外的代码）归作者本人Diego所有
@@ -153,7 +154,7 @@ public static partial class LambdaExtensions
     /// <returns>属性信息。</returns>
     public static PropertyInfo? GetPropertyByName([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] this Type type, string propertyName)
     {
-        return type.GetRuntimeProperties().FirstOrDefault((PropertyInfo p) => p.Name == propertyName);
+        return type.GetRuntimeProperties().FirstOrDefault((PropertyInfo p) => p.Name.EqualIgnoreCase(propertyName));
     }
 
     private static Expression<Func<TItem, TKey>> GetPropertyLambda<TItem, TKey>(PropertyInfo pi)

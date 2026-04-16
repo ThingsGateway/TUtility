@@ -147,7 +147,32 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
         return item.Visit()!;
 
     }
+    /// <summary>
+    /// 获取或添加值。
+    /// </summary>
+    /// <param name="key">键。</param>
+    /// <param name="func">值工厂函数。</param>
+    /// <returns>获取或添加的值。</returns>
+    public async Task<TValue> GetOrAdd(TKey key, Func<TKey, Task<TValue?>> func)
+    {
+        CacheItem? item = null;
+        do
+        {
+            if (_dict.TryGetValue(key, out item) && item != null)
+            {
+                if (!item.Expired)
+                    return item.Visit()!;
+                else
+                    TryRemove(key);
+            }
 
+            item = new CacheItem(await func(key).ConfigureAwait(false), defaultExpire);
+        }
+        while (!_dict.TryAdd(key, item));
+
+        return item.Visit()!;
+
+    }
     /// <summary>
     /// 获取或添加值。
     /// </summary>
@@ -167,6 +192,32 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
                     TryRemove(key);
             }
             item = new CacheItem(func(), defaultExpire);
+        }
+        while (!_dict.TryAdd(key, item));
+
+        return item.Visit()!;
+
+    }
+
+    /// <summary>
+    /// 获取或添加值。
+    /// </summary>
+    /// <param name="key">键。</param>
+    /// <param name="func">值工厂函数。</param>
+    /// <returns>获取或添加的值。</returns>
+    public async Task<TValue> GetOrAdd(TKey key, Func<Task<TValue?>> func)
+    {
+        CacheItem? item = null;
+        do
+        {
+            if (_dict.TryGetValue(key, out item) && item != null)
+            {
+                if (!item.Expired)
+                    return item.Visit()!;
+                else
+                    TryRemove(key);
+            }
+            item = new CacheItem(await func().ConfigureAwait(false), defaultExpire);
         }
         while (!_dict.TryAdd(key, item));
 

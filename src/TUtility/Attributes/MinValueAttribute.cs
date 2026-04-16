@@ -26,8 +26,10 @@ public sealed class MinValueAttribute : ValidationAttribute
     {
         MinValue = value;
     }
-
-    private UInt64 MinValue { get; set; }
+    /// <summary>
+    /// 最小值
+    /// </summary>
+    public UInt64 MinValue { get; }
 
     /// <summary>
     /// 最小值校验

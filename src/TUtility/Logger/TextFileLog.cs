@@ -123,8 +123,8 @@ public class TextFileLog : Logger
             logfile.EnsureDirectory(true);
 
             var stream = new FileStream(logfile, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-            var writer = new StreamWriter(stream, Encoding.UTF8);
-
+            var utf8NoBom = new UTF8Encoding(false);  // 不写 BOM
+            var writer = new StreamWriter(stream, utf8NoBom);
             _logFileError = 0;
             return LogWriter = writer;
         }
