@@ -21,8 +21,11 @@ public static class FieldInfoExtensions
     public static object? GetValueFast(this FieldInfo field, object? instance)
     {
         ArgumentNullException.ThrowIfNull(field);
-
-        var getter = _getters.GetOrAdd(field, CreateGetter);
+        if (_getters.TryGetValue(field, out var getter))
+        {
+            return getter(instance!);
+        }
+        getter = _getters.GetOrAdd(field, CreateGetter);
         return getter(instance!);
     }
 
@@ -38,8 +41,12 @@ public static class FieldInfoExtensions
 
         if (field.IsInitOnly)
             throw new InvalidOperationException($"Field '{field.Name}' is readonly.");
-
-        var setter = _setters.GetOrAdd(field, CreateSetter);
+        if (_setters.TryGetValue(field, out var setter))
+        {
+            setter(instance!, value);
+            return;
+        }
+        setter = _setters.GetOrAdd(field, CreateSetter);
         setter(instance!, value);
     }
 

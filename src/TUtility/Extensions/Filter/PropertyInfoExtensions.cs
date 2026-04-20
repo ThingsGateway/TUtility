@@ -24,8 +24,11 @@ public static class PropertyInfoExtensions
 
         if (prop.GetMethod == null)
             return null;
-
-        var getter = _getters.GetOrAdd(prop, CreateGetter);
+        if (_getters.TryGetValue(prop, out var getter))
+        {
+            return getter(instance!);
+        }
+        getter = _getters.GetOrAdd(prop, CreateGetter);
         return getter(instance!);
     }
 
@@ -42,7 +45,12 @@ public static class PropertyInfoExtensions
         if (prop.SetMethod == null)
             throw new InvalidOperationException($"Property '{prop.Name}' does not have a setter.");
 
-        var setter = _setters.GetOrAdd(prop, CreateSetter);
+        if (_setters.TryGetValue(prop, out var setter))
+        {
+            setter(instance!, value);
+            return;
+        }
+        setter = _setters.GetOrAdd(prop, CreateSetter);
         setter(instance!, value);
     }
     private static Func<object, object?> CreateGetter(PropertyInfo prop)

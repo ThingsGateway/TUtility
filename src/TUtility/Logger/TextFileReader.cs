@@ -114,7 +114,7 @@ public static class TextFileReader
         if (!File.Exists(file))
             return new OperResult<LogData[]>("The file path is invalid");
 
-        var fileLock = _fileLocks.GetOrAdd(file, _ => new object());
+        var fileLock = _fileLocks.GetOrAdd(file, static _ => new object());
         lock (fileLock)
         {
             try

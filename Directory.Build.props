@@ -25,7 +25,7 @@
 			CS8765;CS8603;CS8602;CS8600;CS8601;
 
 		</NoWarn>
-		<TUtilityVersion>1.9.54</TUtilityVersion>
+		<TUtilityVersion>2.0.1</TUtilityVersion>
 		
 		<LangVersion>preview</LangVersion>
 		<ImplicitUsings>enable</ImplicitUsings>

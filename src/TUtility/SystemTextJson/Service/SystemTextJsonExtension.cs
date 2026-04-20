@@ -21,7 +21,7 @@ public static class SystemTextJsonExtension
     /// <summary>
     /// 默认Json规则
     /// </summary>
-    public static readonly SystemTextJsonService SystemTextJsonService = SystemTextJsonService.Default;
+    public static SystemTextJsonService SystemTextJsonService => SystemTextJsonService.Default;
 
     /// <summary>
     /// 反序列化

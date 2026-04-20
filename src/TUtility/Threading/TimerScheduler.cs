@@ -146,7 +146,7 @@ public class TimerScheduler : IDisposable
     private Thread? thread;
     private Int32 _tid;
     private volatile Boolean _disposing;
-    private TimerX[] Timers = [];
+    private List<TimerX> Timers = new List<TimerX>();
     private int minPeriod = 60_000;
     #endregion
 
@@ -169,11 +169,9 @@ public class TimerScheduler : IDisposable
 
         lock (lockThis)
         {
-            var list = new List<TimerX>(Timers);
-            if (list.Contains(timer)) return;
-            list.Add(timer);
+            if (Timers.Contains(timer)) return;
+            Timers.Add(timer);
 
-            Timers = list.ToArray();
             if (timer.Crons == null)
             {
                 minPeriod = Math.Min(minPeriod, timer.Period);
@@ -205,11 +203,8 @@ public class TimerScheduler : IDisposable
         {
             timer.Id = 0;
 
-            var list = new List<TimerX>(Timers);
-            if (list.Remove(timer))
+            if (Timers.Remove(timer))
             {
-                Timers = list.ToArray();
-
                 Count--;
             }
         }
@@ -241,7 +236,7 @@ public class TimerScheduler : IDisposable
             var arr = Timers;
 
             // 如果没有任务，则销毁线程
-            if (arr.Length == 0 && _period == 60_000)
+            if (arr.Count == 0 && _period == 60_000)
             {
                 var th = thread;
                 thread = null;
@@ -259,50 +254,54 @@ public class TimerScheduler : IDisposable
                 //}
                 // 设置一个较大的间隔，内部会根据处理情况调整该值为最合理值
                 _period = minPeriod;
-                foreach (var timer in arr)
+                lock (lockThis)
                 {
-                    // 如果正在销毁，跳出循环
-                    if (_disposing) break;
-                    long ts = 0;
-                    if ((timer.Reentrant || !timer.Calling) && CheckTime(timer, now, out ts))
+                    foreach (var timer in arr)
                     {
-
-                        //if (Name.StartsWith("IScheduledTask") && timer.Period == 10 && timer.IsAsyncTask)
-                        //{
-                        //    if (_period > 20)
-                        //        XTrace.WriteLine("定时器 {0} 执行，_period {1}", timer, _period);
-                        //}
-
-                        // 必须在主线程设置状态，否则可能异步线程还没来得及设置开始状态，主线程又开始了新的一轮调度
-                        timer.Calling = true;
-                        if (timer.IsAsyncTask)
+                        // 如果正在销毁，跳出循环
+                        if (_disposing) break;
+                        long ts = 0;
+                        if ((timer.Reentrant || !timer.Calling) && CheckTime(timer, now, out ts))
                         {
-                            if (timer.Task != null)
+
+                            //if (Name.StartsWith("IScheduledTask") && timer.Period == 10 && timer.IsAsyncTask)
+                            //{
+                            //    if (_period > 20)
+                            //        XTrace.WriteLine("定时器 {0} 执行，_period {1}", timer, _period);
+                            //}
+
+                            // 必须在主线程设置状态，否则可能异步线程还没来得及设置开始状态，主线程又开始了新的一轮调度
+                            timer.Calling = true;
+                            if (timer.IsAsyncTask)
                             {
-                                if (!timer.Task.IsCompleted)
-                                    timer.Task.GetAwaiter().GetResult();
+                                if (timer.Task != null)
+                                {
+                                    if (!timer.Task.IsCompleted)
+                                        timer.Task.GetAwaiter().GetResult();
+                                }
+                                ExecuteAsync(timer);
                             }
-                            ExecuteAsync(timer);
+                            else if (!timer.Async)
+                                Execute(timer);
+                            else
+                                // 不需要上下文流动，捕获所有异常
+                                ThreadPool.UnsafeQueueUserWorkItem(_processCallback, timer);
+
+
                         }
-                        else if (!timer.Async)
-                            Execute(timer);
-                        else
-                            // 不需要上下文流动，捕获所有异常
-                            ThreadPool.UnsafeQueueUserWorkItem(_processCallback, timer);
-
-
+                        //else
+                        //{
+                        //    if (timer.Calling)
+                        //    {
+                        //        XTrace.WriteLine("定时器 {0} 还没执行完成", timer);
+                        //    }
+                        //    else if (Name.StartsWith("IScheduledTask") && timer.Period == 100 && timer.IsAsyncTask)
+                        //    {
+                        //        XTrace.WriteLine("定时器 {0} 执行，now {1}，还需要{2}ms", timer, now, ts);
+                        //    }
+                        //}
                     }
-                    //else
-                    //{
-                    //    if (timer.Calling)
-                    //    {
-                    //        XTrace.WriteLine("定时器 {0} 还没执行完成", timer);
-                    //    }
-                    //    else if (Name.StartsWith("IScheduledTask") && timer.Period == 100 && timer.IsAsyncTask)
-                    //    {
-                    //        XTrace.WriteLine("定时器 {0} 执行，now {1}，还需要{2}ms", timer, now, ts);
-                    //    }
-                    //}
+
                 }
             }
             catch (ThreadAbortException) { break; }

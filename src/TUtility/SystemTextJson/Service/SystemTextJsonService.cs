@@ -28,7 +28,7 @@ public class SystemTextJsonService
     /// <summary>
     /// 默认实例。
     /// </summary>
-    public static SystemTextJsonService Default { get; }
+    public static SystemTextJsonService Default { get; private set; }
     static SystemTextJsonService()
     {
         _optionsCache = new(StringComparer.Ordinal);
@@ -105,40 +105,41 @@ public class SystemTextJsonService
     /// 向 JsonSerializerOptions 添加 默认的 JsonSerializerContext
     /// </summary>
     /// <param name="options"></param>
-    public static void AddResolver(JsonSerializerOptions options)
+    public static JsonSerializerOptions AddResolver(JsonSerializerOptions options)
     {
         foreach (var item in _addedResolvers)
         {
-            AddResolver(options, item);
+            options = AddResolver(options, item);
         }
-        AddResolver(options, FoundationJsonSerializerContext.Default);
+        options = AddResolver(options, FoundationJsonSerializerContext.Default);
+        return options;
     }
 
     /// <summary>
     /// 读取时使用的默认配置
     /// </summary>
-    public JsonSerializerOptions JsonSerializerOptions { get; }
+    public JsonSerializerOptions JsonSerializerOptions { get; private set; }
 
     /// <summary>
     /// 默认Json规则（带缩进）
     /// </summary>
-    public JsonSerializerOptions IndentedOptions { get; }
+    public JsonSerializerOptions IndentedOptions { get; private set; }
 
     /// <summary>
     /// 默认Json规则（无缩进）
     /// </summary>
-    public JsonSerializerOptions NoneIndentedOptions { get; }
+    public JsonSerializerOptions NoneIndentedOptions { get; private set; }
 
 
     /// <summary>
     /// 默认Json规则（带缩进）
     /// </summary>
-    public JsonSerializerOptions IgnoreNullIndentedOptions { get; }
+    public JsonSerializerOptions IgnoreNullIndentedOptions { get; private set; }
 
     /// <summary>
     /// 默认Json规则（无缩进）
     /// </summary>
-    public JsonSerializerOptions IgnoreNullNoneIndentedOptions { get; }
+    public JsonSerializerOptions IgnoreNullNoneIndentedOptions { get; private set; }
 
     /// <summary>
     /// 初始化 SystemTextJsonService 实例。
@@ -199,6 +200,7 @@ public class SystemTextJsonService
                 return;
         }
         _addedResolvers.Add(jsonSerializerContext);
+        Default = new();
     }
     /// <summary>
     /// 添加解析器。
@@ -206,11 +208,11 @@ public class SystemTextJsonService
     /// <param name="jsonSerializerContext">JSON 序列化上下文。</param>
     public void AddResolver(JsonSerializerContext jsonSerializerContext)
     {
-        AddResolver(IndentedOptions, jsonSerializerContext);
-        AddResolver(NoneIndentedOptions, jsonSerializerContext);
-        AddResolver(IgnoreNullIndentedOptions, jsonSerializerContext);
-        AddResolver(IgnoreNullNoneIndentedOptions, jsonSerializerContext);
-        AddResolver(JsonSerializerOptions, jsonSerializerContext);
+        IndentedOptions = AddResolver(IndentedOptions, jsonSerializerContext);
+        NoneIndentedOptions = AddResolver(NoneIndentedOptions, jsonSerializerContext);
+        IgnoreNullIndentedOptions = AddResolver(IgnoreNullIndentedOptions, jsonSerializerContext);
+        IgnoreNullNoneIndentedOptions = AddResolver(IgnoreNullNoneIndentedOptions, jsonSerializerContext);
+        JsonSerializerOptions = AddResolver(JsonSerializerOptions, jsonSerializerContext);
     }
 
     /// <summary>
@@ -218,17 +220,25 @@ public class SystemTextJsonService
     /// </summary>
     /// <param name="options">JSON 序列化选项。</param>
     /// <param name="ctx">JSON 序列化上下文。</param>
-    public static void AddResolver(JsonSerializerOptions options, JsonSerializerContext ctx)
+    public static JsonSerializerOptions AddResolver(JsonSerializerOptions options, JsonSerializerContext ctx)
     {
+        // 检查是否为只读
+        if (options.IsReadOnly)
+        {
+            // 创建可变副本
+            options = new JsonSerializerOptions(options);
+        }
+
         var chain = options.TypeInfoResolverChain;
 
         for (int i = 0; i < chain.Count; i++)
         {
             if (ReferenceEquals(chain[i], ctx) || chain[i].GetType() == ctx.GetType())
-                return;
+                return options;
         }
 
         chain.Insert(0, ctx);
+        return options;
     }
 
     /// <summary>

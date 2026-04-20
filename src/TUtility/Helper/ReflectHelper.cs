@@ -575,6 +575,10 @@ public static class ReflectHelper
     public static MemberInfo? GetMemberEx([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] this Type type, String name, Boolean ignoreCase)
     {
         var key = (type, name, ignoreCase);
+        if (_memberCache.TryGetValue(key, out var member))
+        {
+            return member;
+        }
         return _memberCache.GetOrAdd(key, _ =>
         {
             // 父类私有成员的获取需要递归，可见范围则不需要，有些类型的父类为空，比如接口
