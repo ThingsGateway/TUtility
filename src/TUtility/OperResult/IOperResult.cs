@@ -8,6 +8,7 @@
 //  QQ群：605534569
 //------------------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
 using TouchSocket.Core;
 
 namespace TUtility;
@@ -25,6 +26,7 @@ public interface IOperResult : IRequestInfo
     /// <summary>
     /// 异常堆栈
     /// </summary>
+    [JsonIgnore]
     public Exception? Exception { get; set; }
 
     /// <summary>
