@@ -6,7 +6,7 @@ namespace TUtility.Log;
 /// <summary>控制台输出日志</summary>
 public class ConsoleLog : Logger
 {
-    private readonly UltraMpscQueue<String> _Logs = new();
+    private readonly UltraMpscQueue<(LogLevel level, string msg)> _Logs = new();
     private volatile Int32 _logCount;
     private Int32 _writing;
     /// <summary>默认实例</summary>
@@ -46,7 +46,19 @@ public class ConsoleLog : Logger
             {
                 Interlocked.Decrement(ref _logCount);
 
-                Console.WriteLine(e);
+                var oldColor = Console.ForegroundColor;
+
+                Console.ForegroundColor = e.level switch
+                {
+                    LogLevel.Info => ConsoleColor.Green,
+                    LogLevel.Warning => ConsoleColor.Yellow,
+                    LogLevel.Error => ConsoleColor.Red,
+                    _ => oldColor
+                };
+
+                Console.WriteLine(e.msg);
+
+                Console.ForegroundColor = oldColor;
             }
         }
         finally
@@ -59,12 +71,11 @@ public class ConsoleLog : Logger
     /// <summary>
     /// 将日志数据加入队列。
     /// </summary>
+    /// <param name="level">level。</param>
     /// <param name="data">日志数据。</param>
-    protected void Enqueue(string data)
+    protected void Enqueue(LogLevel level, string data)
     {
-
-        _Logs.Enqueue(data);
-
+        _Logs.Enqueue((level, data));
         Interlocked.Increment(ref _logCount);
     }
 
@@ -118,7 +129,7 @@ public class ConsoleLog : Logger
         }
 
         // 推入队列
-        Enqueue(stringBuilder.ToString());
+        Enqueue(logLevel, stringBuilder.ToString());
 
     }
 

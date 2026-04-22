@@ -54,7 +54,7 @@ public class Loggers : Logger
     }
 
     /// <inheritdoc/>
-    public override void Log(LogLevel logLevel, object source, string message, Exception exception)
+    public override void Log(LogLevel logLevel, object source, string message, Exception? exception)
     {
         try
         {
@@ -65,7 +65,7 @@ public class Loggers : Logger
             }
             foreach (var log in this.m_logs)
             {
-                log.Log(logLevel, source, message, exception);
+                log.Log(logLevel, source, message, exception!);
             }
         }
         catch
