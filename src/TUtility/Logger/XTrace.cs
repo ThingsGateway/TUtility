@@ -9,10 +9,10 @@ public static class XTrace
     #region 写日志
 
     /// <summary>文本文件日志</summary>
-    private static Logger _Log = Logger.Null;
+    private static ILog _Log = Logger.Null;
 
     /// <summary>日志提供者，默认使用文本文件日志</summary>
-    public static Logger Log { get { InitLog(); return _Log; } set { _Log = value; } }
+    public static ILog Log { get { InitLog(); return _Log; } set { _Log = value; } }
 
     /// <summary>
     /// 未处理异常日志记录开关，默认开启
@@ -170,7 +170,7 @@ public static class XTrace
 
         if (useFileLog)
         {
-            var log = new Loggers(nameof(XTrace));
+            var log = new LoggerGroup();
             log.AddLogger(ConsoleLog.Default);
             log.AddLogger(Log);
             _Log = log;

@@ -59,10 +59,7 @@ public class Loggers : Logger
         try
         {
             if (LogLevel > logLevel) return;
-            if (source == null)
-            {
-                source = SourceName;
-            }
+            source = SourceName;
             foreach (var log in this.m_logs)
             {
                 log.Log(logLevel, source, message, exception!);
