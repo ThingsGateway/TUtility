@@ -16,8 +16,8 @@ public class SystemTextJsonTests
     {
         var obj = new TestData { Id = 1, Name = "Test" };
         var json = obj.ToSystemTextJsonString();
-        Assert.Contains("\"id\"", json);
-        Assert.Contains("\"name\"", json);
+        Assert.Contains("\"Id\"", json);
+        Assert.Contains("\"Name\"", json);
         Assert.Contains("\"Test\"", json);
     }
 
@@ -79,7 +79,7 @@ public class SystemTextJsonTests
     {
         var obj = new TestData { Id = 1, Name = null };
         var json = obj.ToSystemTextJsonString(indented: false, ignoreNull: false);
-        Assert.Contains("\"name\"", json);
+        Assert.Contains("\"Name\"", json);
     }
 
     #endregion
