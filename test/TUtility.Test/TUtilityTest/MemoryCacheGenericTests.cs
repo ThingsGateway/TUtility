@@ -459,7 +459,7 @@ public class MemoryCacheGenericTests : IDisposable
             {
                 _cache.Set($"key{idx % 10}", idx);
                 _ = _cache.Get($"key{idx % 10}");
-            }));
+            },TestContext.Current.CancellationToken));
         }
 
         await Task.WhenAll(tasks);

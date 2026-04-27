@@ -84,15 +84,15 @@ public class AsyncConcurrencyLimiterTests
         for (int i = 0; i < 5; i++)
         {
             var index = i;
-            tasks.Add(Task.Run(async () =>
+            tasks.Add(item: Task.Run(async () =>
             {
                 await limiter.WaitAsync();
                 results.Add(index);
                 limiter.Release();
-            }));
+            }, TestContext.Current.CancellationToken));
         }
 
-        await Task.Delay(10);
+        await Task.Delay(10, TestContext.Current.CancellationToken);
         limiter.Release();
 
         await Task.WhenAll(tasks);

@@ -54,7 +54,7 @@ public class UltraMpscQueueTests
                     queue.Enqueue(value);
                     producedValues[producerId].Add(value);
                 }
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
         var consumedValues = new List<int>(totalItems);
@@ -73,7 +73,7 @@ public class UltraMpscQueueTests
                     Thread.SpinWait(10);
                 }
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         startSignal.Set();
 
@@ -132,7 +132,7 @@ public class UltraMpscQueueTests
                     queue.Enqueue(producerId * itemsPerProducer + i);
                 }
                 countdown.Signal();
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
         var consumedCount = 0L;
@@ -157,12 +157,12 @@ public class UltraMpscQueueTests
                 }
             }
             consumerFinished.Set();
-        });
+        }, TestContext.Current.CancellationToken);
 
         startSignal.Set();
 
         await Task.WhenAll(producerTasks);
-        consumerFinished.Wait(TimeSpan.FromSeconds(30));
+        consumerFinished.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
         Assert.True(consumerFinished.IsSet, "Consumer did not finish in time");
         Assert.Equal(totalItems, consumedCount);
@@ -189,7 +189,7 @@ public class UltraMpscQueueTests
                 {
                     queue.Enqueue(producerId * itemsPerProducer + i);
                 }
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
         var allConsumed = new List<int>(totalItems);
@@ -215,12 +215,12 @@ public class UltraMpscQueueTests
                     Thread.SpinWait(100);
                 }
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         startSignal.Set();
 
         await Task.WhenAll(producerTasks);
-        await consumerTask.WaitAsync(TimeSpan.FromSeconds(30));
+        await consumerTask.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
         Assert.Equal(totalItems, allConsumed.Count);
 
@@ -259,7 +259,7 @@ public class UltraMpscQueueTests
                 {
                     exceptions.Add(ex);
                 }
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
         var consumedCount = 0L;
@@ -284,12 +284,12 @@ public class UltraMpscQueueTests
             {
                 exceptions.Add(ex);
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         startSignal.Set();
 
         await Task.WhenAll(producerTasks);
-        await consumerTask.WaitAsync(TimeSpan.FromSeconds(30));
+        await consumerTask.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
         Assert.Empty(exceptions);
         Assert.Equal(producerCount * itemsPerProducer, consumedCount);
@@ -344,13 +344,13 @@ public class UltraMpscQueueTests
 
         var producerTask = Task.Run(async () =>
         {
-            await Task.Delay(50);
+            await Task.Delay(50, TestContext.Current.CancellationToken);
             for (int i = 0; i < 10; i++)
             {
                 queue.Enqueue(i);
                 await Task.Delay(10);
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         for (int i = 0; i < 10; i++)
         {
@@ -406,7 +406,7 @@ public class UltraMpscQueueTests
                     queue.Enqueue(producerId * itemsPerProducer + i);
                 }
                 producerFinished.Signal();
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
         var consumedValues = new ConcurrentBag<int>();

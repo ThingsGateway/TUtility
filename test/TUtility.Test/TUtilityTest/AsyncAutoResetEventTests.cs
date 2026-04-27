@@ -11,14 +11,14 @@ public class AsyncAutoResetEventTests
     {
         var evt = new AsyncAutoResetEvent();
         evt.Set();
-        await evt.WaitOneAsync();
+        await evt.WaitOneAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
     public async Task WaitOneAsync_BeforeSet_ShouldWaitThenComplete()
     {
         var evt = new AsyncAutoResetEvent();
-        var task = evt.WaitOneAsync();
+        var task = evt.WaitOneAsync(TestContext.Current.CancellationToken);
 
         Assert.False(task.IsCompleted);
 
@@ -31,11 +31,11 @@ public class AsyncAutoResetEventTests
     public async Task Set_MultipleWaiters_ShouldReleaseSingleWaiter()
     {
         var evt = new AsyncAutoResetEvent();
-        var task1 = evt.WaitOneAsync();
-        var task2 = evt.WaitOneAsync();
+        var task1 = evt.WaitOneAsync(TestContext.Current.CancellationToken);
+        var task2 = evt.WaitOneAsync(TestContext.Current.CancellationToken);
 
         evt.Set();
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
 
         Assert.True(task1.IsCompleted || task2.IsCompleted);
         Assert.False(task1.IsCompleted && task2.IsCompleted);
@@ -50,7 +50,7 @@ public class AsyncAutoResetEventTests
         var evt = new AsyncAutoResetEvent();
         evt.Set();
 
-        var task = evt.WaitOneAsync();
+        var task = evt.WaitOneAsync(TestContext.Current.CancellationToken);
         await task;
         Assert.True(task.IsCompleted);
     }
@@ -63,7 +63,7 @@ public class AsyncAutoResetEventTests
         evt.Set();
         evt.Set();
 
-        await evt.WaitOneAsync();
+        await evt.WaitOneAsync(TestContext.Current.CancellationToken);
 
         var result = await evt.WaitOneAsync(TimeSpan.FromMilliseconds(50));
         Assert.False(result);
@@ -124,7 +124,7 @@ public class AsyncAutoResetEventTests
         {
             await Task.Delay(10);
             evt.Set();
-        });
+        }, TestContext.Current.CancellationToken);
         var result = await evt.WaitOneAsync(TimeSpan.FromMilliseconds(5000));
         Assert.True(result);
     }
@@ -144,7 +144,7 @@ public class AsyncAutoResetEventTests
         {
             await Task.Delay(10);
             evt.Set();
-        });
+        }, TestContext.Current.CancellationToken);
         await evt.WaitOneAsync(5000);
     }
 
@@ -158,7 +158,7 @@ public class AsyncAutoResetEventTests
         var evt = new AsyncAutoResetEvent();
         evt.Set();
 
-        await evt.WaitOneAsync();
+        await evt.WaitOneAsync(TestContext.Current.CancellationToken);
 
         var result = await evt.WaitOneAsync(TimeSpan.FromMilliseconds(50));
         Assert.False(result);
@@ -169,10 +169,10 @@ public class AsyncAutoResetEventTests
     {
         var evt = new AsyncAutoResetEvent();
         evt.Set();
-        await evt.WaitOneAsync();
+        await evt.WaitOneAsync(TestContext.Current.CancellationToken);
 
         evt.Set();
-        await evt.WaitOneAsync();
+        await evt.WaitOneAsync(TestContext.Current.CancellationToken);
 
         var result = await evt.WaitOneAsync(TimeSpan.FromMilliseconds(50));
         Assert.False(result);
@@ -186,9 +186,9 @@ public class AsyncAutoResetEventTests
     public async Task SetAll_ShouldReleaseAllWaiters()
     {
         var evt = new AsyncAutoResetEvent();
-        var task1 = evt.WaitOneAsync();
-        var task2 = evt.WaitOneAsync();
-        var task3 = evt.WaitOneAsync();
+        var task1 = evt.WaitOneAsync(TestContext.Current.CancellationToken);
+        var task2 = evt.WaitOneAsync(TestContext.Current.CancellationToken);
+        var task3 = evt.WaitOneAsync(TestContext.Current.CancellationToken);
 
         Assert.False(task1.IsCompleted);
         Assert.False(task2.IsCompleted);
@@ -215,12 +215,12 @@ public class AsyncAutoResetEventTests
     public async Task SetAll_AfterSetAll_ShouldWorkAgain()
     {
         var evt = new AsyncAutoResetEvent();
-        var task1 = evt.WaitOneAsync();
+        var task1 = evt.WaitOneAsync(TestContext.Current.CancellationToken);
         evt.SetAll();
         await task1;
 
-        var task2 = evt.WaitOneAsync();
-        var task3 = evt.WaitOneAsync();
+        var task2 = evt.WaitOneAsync(TestContext.Current.CancellationToken);
+        var task3 = evt.WaitOneAsync(TestContext.Current.CancellationToken);
 
         evt.SetAll();
         await Task.WhenAll(task2, task3);
@@ -230,12 +230,12 @@ public class AsyncAutoResetEventTests
     public async Task SetAll_ThenWait_ShouldNotCompleteImmediately()
     {
         var evt = new AsyncAutoResetEvent();
-        var task1 = evt.WaitOneAsync();
+        var task1 = evt.WaitOneAsync(TestContext.Current.CancellationToken);
         evt.SetAll();
         await task1;
 
-        var task2 = evt.WaitOneAsync();
-        var result = await Task.WhenAny(task2, Task.Delay(50));
+        var task2 = evt.WaitOneAsync(TestContext.Current.CancellationToken);
+        var result = await Task.WhenAny(task2, Task.Delay(50,TestContext.Current.CancellationToken));
         Assert.NotSame(task2, result);
     }
 
@@ -262,7 +262,7 @@ public class AsyncAutoResetEventTests
     {
         var evt = new AsyncAutoResetEvent(allowInliningAwaiters: true);
         evt.Set();
-        await evt.WaitOneAsync();
+        await evt.WaitOneAsync(TestContext.Current.CancellationToken);
     }
 
     #endregion
@@ -280,15 +280,15 @@ public class AsyncAutoResetEventTests
         {
             tasks.Add(Task.Run(async () =>
             {
-                await evt.WaitOneAsync();
+                await evt.WaitOneAsync(TestContext.Current.CancellationToken);
                 Interlocked.Increment(ref counter);
-            }));
+            }, TestContext.Current.CancellationToken));
         }
 
         for (int i = 0; i < 10; i++)
         {
             evt.Set();
-            await Task.Delay(10);
+            await Task.Delay(10, TestContext.Current.CancellationToken);
         }
 
         await Task.WhenAll(tasks);
@@ -304,15 +304,15 @@ public class AsyncAutoResetEventTests
         var waiters = Enumerable.Range(0, 5)
             .Select(_ => Task.Run(async () =>
             {
-                await evt.WaitOneAsync();
+                await evt.WaitOneAsync(TestContext.Current.CancellationToken);
                 Interlocked.Increment(ref completed);
-            }))
+            }, TestContext.Current.CancellationToken    ))
             .ToArray();
 
         for (int i = 0; i < 5; i++)
         {
             evt.Set();
-            await Task.Delay(10);
+            await Task.Delay(10, TestContext.Current.CancellationToken);
         }
 
         await Task.WhenAll(waiters);

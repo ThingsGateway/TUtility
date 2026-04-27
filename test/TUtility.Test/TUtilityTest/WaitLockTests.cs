@@ -40,7 +40,7 @@ public class WaitLockTests
     public void Wait_ShouldAcquireLock()
     {
         using var wl = new WaitLock();
-        wl.Wait();
+        wl.Wait(TestContext.Current.CancellationToken);
         Assert.Equal(0, wl.CurrentCount);
         Assert.True(wl.Waited);
         wl.Release();
@@ -51,7 +51,7 @@ public class WaitLockTests
     public void Wait_WithTimeout_ShouldReturnTrue()
     {
         using var wl = new WaitLock();
-        var acquired = wl.Wait(1000);
+        var acquired = wl.Wait(1000, TestContext.Current.CancellationToken);
         Assert.True(acquired);
         wl.Release();
     }
@@ -60,8 +60,8 @@ public class WaitLockTests
     public void Wait_WithTimeout_WhenLocked_ShouldReturnFalse()
     {
         using var wl = new WaitLock();
-        wl.Wait();
-        var acquired = wl.Wait(10);
+        wl.Wait(TestContext.Current.CancellationToken);
+        var acquired = wl.Wait(10, TestContext.Current.CancellationToken);
         Assert.False(acquired);
         wl.Release();
     }
@@ -90,7 +90,7 @@ public class WaitLockTests
     public async Task WaitAsync_ShouldAcquireLock()
     {
         using var wl = new WaitLock();
-        await wl.WaitAsync();
+        await wl.WaitAsync(TestContext.Current.CancellationToken);
         Assert.True(wl.Waited);
         wl.Release();
     }
@@ -99,7 +99,7 @@ public class WaitLockTests
     public async Task WaitAsync_WithTimeout_ShouldReturnTrue()
     {
         using var wl = new WaitLock();
-        var result = await wl.WaitAsync(1000);
+        var result = await wl.WaitAsync(1000, TestContext.Current.CancellationToken);
         Assert.True(result);
         wl.Release();
     }
@@ -108,8 +108,8 @@ public class WaitLockTests
     public async Task WaitAsync_WithTimeout_WhenLocked_ShouldReturnFalse()
     {
         using var wl = new WaitLock();
-        await wl.WaitAsync();
-        var result = await wl.WaitAsync(10);
+        await wl.WaitAsync(TestContext.Current.CancellationToken);
+        var result = await wl.WaitAsync(10, TestContext.Current.CancellationToken);
         Assert.False(result);
         wl.Release();
     }
@@ -123,7 +123,7 @@ public class WaitLockTests
     {
         using var wl = new WaitLock("TestLock", 2);
         Assert.False(wl.Waitting);
-        wl.Wait();
+        wl.Wait(TestContext.Current.CancellationToken);
         Assert.True(wl.Waitting);
         wl.Release();
     }
@@ -136,7 +136,7 @@ public class WaitLockTests
     public void Dispose_ShouldMakeReleaseNoOp()
     {
         var wl = new WaitLock();
-        wl.Wait();
+        wl.Wait(TestContext.Current.CancellationToken);
         wl.Dispose();
         wl.Release(); // Should not throw after dispose
     }

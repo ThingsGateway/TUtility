@@ -128,7 +128,7 @@ public class ParallelExtensionsTests
         {
             await Task.Yield();
             processed.Add(item);
-        }, 4);
+        }, 4, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(50, processed.Count);
         Assert.All(source, item => Assert.Contains(item, processed));

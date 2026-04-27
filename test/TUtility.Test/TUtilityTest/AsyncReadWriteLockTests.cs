@@ -113,7 +113,7 @@ public class AsyncReadWriteLockTests
         var writerLock = await rwLock.WriterLockAsync();
 
         var readerTask = rwLock.ReaderLockAsync(CancellationToken.None).AsTask();
-        await Task.Delay(100);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
 
         Assert.False(readerTask.IsCompleted);
         writerLock.Dispose();
@@ -198,11 +198,11 @@ public class AsyncReadWriteLockTests
         var writerLock = await rwLock.WriterLockAsync();
 
         var readerTask = rwLock.ReaderLockAsync(CancellationToken.None).AsTask();
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
 
         rwLock.Dispose();
 
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.True(readerTask.IsCompleted);
     }
 
