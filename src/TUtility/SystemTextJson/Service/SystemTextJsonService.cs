@@ -94,6 +94,7 @@ public class SystemTextJsonService
         AddConverter<SystemTextJsonLocalTimeConverter>(options, static () => new SystemTextJsonLocalTimeConverter());
 
         AddConverter<SystemTextJsonByteArrayToNumberArrayConverter>(options, static () => new SystemTextJsonByteArrayToNumberArrayConverter());
+        AddConverter<SystemTextJsonJsonElementConverter>(options, static () => new SystemTextJsonJsonElementConverter());
 
         AddConverter<SystemTextJsonSafeInt64Converter>(options, static () => new SystemTextJsonSafeInt64Converter());
         AddConverter<SystemTextJsonSafeUInt64Converter>(options, static () => new SystemTextJsonSafeUInt64Converter());

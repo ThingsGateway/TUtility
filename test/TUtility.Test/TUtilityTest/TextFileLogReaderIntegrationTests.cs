@@ -86,7 +86,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         log.Log(LogLevel.Warning, null, "Warning message", null);
         log.Log(LogLevel.Error, null, "Error message", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -135,7 +135,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var exception = new InvalidOperationException("Outer error", innerException);
         log.Log(LogLevel.Error, null, "Nested error", exception);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -159,7 +159,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         log.Log(LogLevel.Info, null, "Message with\ttab", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -178,7 +178,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         log.Log(LogLevel.Info, null, "Message with\nnewline", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -197,7 +197,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         log.Log(LogLevel.Info, null, "Message with\rcarriage return", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -216,7 +216,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         log.Log(LogLevel.Info, null, "Message with\\backslash", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -235,7 +235,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         log.Log(LogLevel.Info, null, "Mixed:\t\\tab\nnewline\rcr\\backslash", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -260,7 +260,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var json = JsonSerializer.Serialize(jsonData);
         log.Log(LogLevel.Info, null, $"JSON: {json}", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -293,7 +293,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var json = JsonSerializer.Serialize(complexObject);
         log.Log(LogLevel.Info, null, $"Complex: {json}", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -316,7 +316,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         log.Log(LogLevel.Info, null, $"Int: {int.MaxValue}, Double: {3.14159}, Decimal: {decimal.MaxValue}", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -339,7 +339,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var utcNow = DateTime.UtcNow;
         log.Log(LogLevel.Info, null, $"Local: {now:O}, UTC: {utcNow:O}", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -360,7 +360,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var guid = Guid.NewGuid();
         log.Log(LogLevel.Info, null, $"GUID: {guid}", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -383,7 +383,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         log.Log(LogLevel.Info, null, "中文测试 日本語 한국어 العربية עברית", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -404,7 +404,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         log.Log(LogLevel.Info, null, "Emoji: 😀 🎉 🚀 ✅ ❌", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -429,7 +429,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         log.Log(LogLevel.Info, null, "", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -449,7 +449,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var longMessage = new string('A', 10000);
         log.Log(LogLevel.Info, null, longMessage, null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -503,7 +503,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
             log.Log(LogLevel.Info, null, $"Message {i}", null);
         }
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -560,7 +560,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         log.Log(LogLevel.Info, null, "First message", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -571,7 +571,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         log.Log(LogLevel.Info, null, "Second message", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var logResult2 = TextFileReader.LastLogData(filesResult.Content![0], LogLevel.Trace);
         Assert.True(logResult2.IsSuccess);
@@ -590,7 +590,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         log.Log(LogLevel.Info, null, "Test message", null);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);
@@ -615,7 +615,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var ex = new Exception("Test exception");
         log.Log(LogLevel.Error, null, "Error message", ex);
 
-               await Task.Delay(1500, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);
 
         var filesResult = TextFileReader.GetLogFiles(_testLogDir);
         Assert.True(filesResult.IsSuccess);

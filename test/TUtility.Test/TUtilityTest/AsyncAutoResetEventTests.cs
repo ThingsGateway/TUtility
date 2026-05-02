@@ -235,7 +235,7 @@ public class AsyncAutoResetEventTests
         await task1;
 
         var task2 = evt.WaitOneAsync(TestContext.Current.CancellationToken);
-        var result = await Task.WhenAny(task2, Task.Delay(50,TestContext.Current.CancellationToken));
+        var result = await Task.WhenAny(task2, Task.Delay(50, TestContext.Current.CancellationToken));
         Assert.NotSame(task2, result);
     }
 
@@ -306,7 +306,7 @@ public class AsyncAutoResetEventTests
             {
                 await evt.WaitOneAsync(TestContext.Current.CancellationToken);
                 Interlocked.Increment(ref completed);
-            }, TestContext.Current.CancellationToken    ))
+            }, TestContext.Current.CancellationToken))
             .ToArray();
 
         for (int i = 0; i < 5; i++)
