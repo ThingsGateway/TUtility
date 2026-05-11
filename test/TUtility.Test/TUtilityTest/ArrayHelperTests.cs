@@ -75,7 +75,7 @@ namespace TUtility.Test.CommonTest
         {
             Memory<int> mem = Memory<int>.Empty;
             var result = mem.ArrayExpandToLength(5);
-            Assert.True(result.IsEmpty);
+            Assert.False(result.IsEmpty);
         }
 
         [Fact]

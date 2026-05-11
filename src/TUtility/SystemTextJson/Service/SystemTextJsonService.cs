@@ -281,7 +281,7 @@ public class SystemTextJsonService
     public object FromSystemTextJsonString(JsonElement node, Type type, JsonSerializerOptions? options = null)
     {
         // 将 JsonNode 转回字符串，再反序列化
-        return JsonSerializer.Deserialize(node, type, options ?? JsonSerializerOptions)!;
+        return JsonSerializer.Deserialize(node, type ?? typeof(object), options ?? JsonSerializerOptions)!;
     }
     /// <summary>
     /// 反序列化 JSON 元素。

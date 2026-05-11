@@ -16,7 +16,7 @@
 
 
 	<ItemGroup>
-		<PackageReference Include="TouchSocket.Core" Version="4.2.8" />
+		<PackageReference Include="TouchSocket.Core" Version="4.2.9" />
 	</ItemGroup>
 
 	<ItemGroup Condition="($([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0')) OR $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))) AND  '$(DisablePerfAnalyzer)' != 'true'">
