@@ -25,13 +25,13 @@
 			CS8765;CS8603;CS8602;CS8600;CS8601;
 
 		</NoWarn>
-		<TUtilityVersion>2.0.19</TUtilityVersion>
+		<TUtilityVersion>2.0.21</TUtilityVersion>
 		
 		<LangVersion>preview</LangVersion>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
-		<NET10Version>10.0.7</NET10Version>
-		<NET8Version>8.0.26</NET8Version>
+		<NET10Version>10.0.8</NET10Version>
+		<NET8Version>8.0.27</NET8Version>
 		<SatelliteResourceLanguages>zh-Hans;en-US</SatelliteResourceLanguages>
 
 	</PropertyGroup>
