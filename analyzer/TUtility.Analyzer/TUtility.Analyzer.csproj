@@ -9,7 +9,7 @@
 		<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
 		<IncludeBuildOutput>false</IncludeBuildOutput>
 		<!-- 避免 DLL 被打包到 lib/ -->
-		<Version>1.9.2</Version>
+		<Version>2.0.1</Version>
 		<PackageDescription>TUtility.Analyzer 是 TUtility 的代码分析器组件，提供代码质量诊断和建议，包括字符串插值检测、UTC时间偏好等分析规则。</PackageDescription>
 	</PropertyGroup>
 

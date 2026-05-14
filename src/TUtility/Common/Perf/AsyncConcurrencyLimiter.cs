@@ -132,7 +132,7 @@ public sealed class AsyncConcurrencyLimiter : SafetyDestructionDisposableObject
         public Waiter(AsyncConcurrencyLimiter owner)
         {
             _owner = owner;
-            _core.RunContinuationsAsynchronously = false;
+            _core.RunContinuationsAsynchronously = true;
         }
 
         public void Reset(AsyncConcurrencyLimiter owner)
