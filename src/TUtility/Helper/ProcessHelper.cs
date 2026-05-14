@@ -232,7 +232,6 @@ public static class ProcessHelper
         {
         }
 
-        //if (!process.GetHasExited()) process.Kill();
 
         return process;
     }
