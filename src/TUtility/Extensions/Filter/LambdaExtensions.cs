@@ -104,9 +104,17 @@ static class SortHelper<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTyp
             lambda = item =>
             {
                 object? current = item;
-                foreach (var prop in properties)
+                for (int i = 0; i < properties.Count; i++)
                 {
+                    var prop = properties[i];
                     current = prop.GetValueFast(current);
+                    if (i == properties.Count - 1)
+                    {
+                        if(prop.PropertyType == typeof(object))
+                        {
+                            current = current.ToString();
+                        }
+                    }
                 }
                 return current!;
             };
@@ -116,6 +124,7 @@ static class SortHelper<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTyp
         return lambda;
     }
 
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "elementType来自表达式树中已知的静态类型")]
     private static Func<TItem, object> CreateLambdaByExpression(List<PropertyInfo> properties)
     {
         ParameterExpression param = Expression.Parameter(typeof(TItem), "x");
@@ -126,8 +135,21 @@ static class SortHelper<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTyp
             body = Expression.Property(body, prop);
         }
 
-        var convert = Expression.Convert(body, typeof(object));
-        return Expression.Lambda<Func<TItem, object>>(convert, param).Compile();
+        // 如果最终属性声明类型是 object
+        if (body.Type == typeof(object))
+        {
+            body = Expression.Call(
+                typeof(Convert),
+                nameof(Convert.ToString),
+                Type.EmptyTypes,
+                body);
+        }
+
+        return Expression
+            .Lambda<Func<TItem, object>>(
+                Expression.Convert(body, typeof(object)),
+                param)
+            .Compile();
     }
 
 
