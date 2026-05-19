@@ -28,28 +28,12 @@ public class NullableDictionary<TKey, TValue> : Dictionary<TKey, TValue>, IDicti
     {
         get
         {
-            try
-            {
-                if (TryGetValue(item, out var v)) return v;
-
-                return default!;
-            }
-            catch
-            {
-                return default!;
-            }
-
+            if (TryGetValue(item, out var v)) return v;
+            return default!;
         }
         set
         {
-            try
-            {
-                if (item == null) return;
-                base[item] = value;
-            }
-            catch
-            {
-            }
+            base[item] = value;
         }
     }
 }

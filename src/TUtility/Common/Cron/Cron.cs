@@ -1,4 +1,4 @@
-﻿using TUtility.StringExtension;
+using TUtility.StringExtension;
 
 namespace TUtility;
 
@@ -91,21 +91,11 @@ public class Cron
         // 第几个星期几判断
         if (index > 0)
         {
-            var start = new DateTime(time.Year, time.Month, 1);
-            for (var dt = start; dt <= time.Date; dt = dt.AddDays(1))
-            {
-                if (dt.DayOfWeek == time.DayOfWeek) index--;
-            }
-            if (index != 0) return false;
+            if (GetNthDayOfWeekInMonth(time, index) != time.Day) return false;
         }
         else if (index < 0)
         {
-            var start = new DateTime(time.Year, time.Month, 1);
-            for (var dt = start.AddMonths(1).AddDays(-1); dt >= time.Date; dt = dt.AddDays(-1))
-            {
-                if (dt.DayOfWeek == time.DayOfWeek) index++;
-            }
-            if (index != 0) return false;
+            if (GetNthDayOfWeekFromEnd(time, -index) != time.Day) return false;
         }
 
         return true;
@@ -273,18 +263,68 @@ public class Cron
     /// <returns>下一次执行时间（秒级），如果没有匹配则返回最小时间</returns>
     public DateTime GetNext(DateTime time)
     {
-        // 如果指定时间带有毫秒，则向前对齐。如09:14.123格式化为09:15，计算下一次就从09:16开始
         var start = time.Trim();
         if (start != time)
             start = start.AddSeconds(2);
         else
             start = start.AddSeconds(1);
 
-        // 设置末尾，避免死循环越界
-        var end = time.AddYears(1);
-        for (var dt = start; dt < end; dt = dt.AddSeconds(1))
+        if (Seconds == null || Minutes == null || Hours == null || DaysOfMonth == null || Months == null || DaysOfWeek == null)
+            return DateTime.MinValue;
+
+        var sortedSeconds = Seconds.OrderBy(x => x).ToArray();
+        var sortedMinutes = Minutes.OrderBy(x => x).ToArray();
+        var sortedHours = Hours.OrderBy(x => x).ToArray();
+        var sortedDays = DaysOfMonth.OrderBy(x => x).ToArray();
+        var sortedMonths = Months.OrderBy(x => x).ToArray();
+
+        var maxYear = start.Year + 5;
+
+        for (var year = start.Year; year <= maxYear; year++)
         {
-            if (IsTime(dt)) return dt;
+            foreach (var month in sortedMonths)
+            {
+                if (year == start.Year && month < start.Month) continue;
+
+                var daysInMonth = DateTime.DaysInMonth(year, month);
+                var isStartMonth = year == start.Year && month == start.Month;
+
+                foreach (var day in sortedDays)
+                {
+                    if (day > daysInMonth) continue;
+                    if (isStartMonth && day < start.Day) continue;
+
+                    var testDate = new DateTime(year, month, day);
+                    var dow = (int)testDate.DayOfWeek + Sunday;
+                    if (!DaysOfWeek.ContainsKey(dow)) continue;
+
+                    var index = DaysOfWeek[dow];
+                    if (index != 0 && !IsNthDayOfWeek(testDate, index)) continue;
+
+                    var isStartDay = isStartMonth && day == start.Day;
+
+                    foreach (var hour in sortedHours)
+                    {
+                        if (isStartDay && hour < start.Hour) continue;
+
+                        var isStartHour = isStartDay && hour == start.Hour;
+
+                        foreach (var minute in sortedMinutes)
+                        {
+                            if (isStartHour && minute < start.Minute) continue;
+
+                            var isStartMinute = isStartHour && minute == start.Minute;
+
+                            foreach (var second in sortedSeconds)
+                            {
+                                if (isStartMinute && second < start.Second) continue;
+
+                                return new DateTime(year, month, day, hour, minute, second);
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         return DateTime.MinValue;
@@ -354,6 +394,38 @@ public class Cron
             if (dt > prev) prev = dt;
         }
         return prev;
+    }
+    #endregion
+
+    #region 辅助方法
+    private static int GetNthDayOfWeekInMonth(DateTime time, int n)
+    {
+        var firstDay = new DateTime(time.Year, time.Month, 1);
+        var diff = (int)time.DayOfWeek - (int)firstDay.DayOfWeek;
+        var firstOccurrence = 1 + diff;
+        if (firstOccurrence < 1) firstOccurrence += 7;
+        var day = firstOccurrence + (n - 1) * 7;
+        return day <= DateTime.DaysInMonth(time.Year, time.Month) ? day : -1;
+    }
+
+    private static int GetNthDayOfWeekFromEnd(DateTime time, int n)
+    {
+        var lastDay = new DateTime(time.Year, time.Month, DateTime.DaysInMonth(time.Year, time.Month));
+        var diff = (int)lastDay.DayOfWeek - (int)time.DayOfWeek;
+        var lastOccurrence = lastDay.Day - diff;
+        if (lastOccurrence > lastDay.Day) lastOccurrence -= 7;
+        if (lastOccurrence < 1) lastOccurrence += 7;
+        var day = lastOccurrence - (n - 1) * 7;
+        return day >= 1 ? day : -1;
+    }
+
+    private static bool IsNthDayOfWeek(DateTime time, int index)
+    {
+        if (index > 0)
+            return GetNthDayOfWeekInMonth(time, index) == time.Day;
+        if (index < 0)
+            return GetNthDayOfWeekFromEnd(time, -index) == time.Day;
+        return true;
     }
     #endregion
 }

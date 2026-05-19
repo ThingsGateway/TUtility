@@ -519,7 +519,7 @@ public class MemoryCache : SafetyDestructionDisposableObject
             }
 
 #pragma warning disable CT0003 // String contains placeholders but is not interpolated
-            XTrace.Write(string.Format("[{0}]满，{1:n0}>{2:n0}，删除[{3:n0}]个", Name, _count, Capacity, toDels.Count), LogLevel.Debug);
+            XTrace.Write(string.Format("[{0}] full, {1:n0}>{2:n0}, deleted [{3:n0}] items", Name, _count, Capacity, toDels.Count), LogLevel.Debug);
 #pragma warning restore CT0003 // String contains placeholders but is not interpolated
         }
 

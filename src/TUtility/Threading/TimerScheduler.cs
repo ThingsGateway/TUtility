@@ -1,4 +1,4 @@
-﻿using TouchSocket.Core;
+using TouchSocket.Core;
 using TUtility.Log;
 using TUtility.PooledAwait;
 
@@ -33,7 +33,7 @@ public class TimerScheduler : IDisposable
             }
             catch (Exception ex)
             {
-                XTrace.WriteException(ex, "Timer执行错误");
+                XTrace.WriteException(ex, "Timer execution error");
             }
         };
     }
@@ -254,54 +254,40 @@ public class TimerScheduler : IDisposable
                 //}
                 // 设置一个较大的间隔，内部会根据处理情况调整该值为最合理值
                 _period = minPeriod;
+                using ValueListBuilder<TimerX> timersToExecute = new();
                 lock (lockThis)
                 {
                     foreach (var timer in arr)
                     {
-                        // 如果正在销毁，跳出循环
                         if (_disposing) break;
                         long ts = 0;
                         if ((timer.Reentrant || !timer.Calling) && CheckTime(timer, now, out ts))
                         {
-
-                            //if (Name.StartsWith("IScheduledTask") && timer.Period == 10 && timer.IsAsyncTask)
-                            //{
-                            //    if (_period > 20)
-                            //        XTrace.WriteLine("定时器 {0} 执行，_period {1}", timer, _period);
-                            //}
-
-                            // 必须在主线程设置状态，否则可能异步线程还没来得及设置开始状态，主线程又开始了新的一轮调度
                             timer.Calling = true;
-                            if (timer.IsAsyncTask)
-                            {
-                                if (timer.Task != null)
-                                {
-                                    if (!timer.Task.IsCompleted)
-                                        timer.Task.GetAwaiter().GetResult();
-                                }
-                                ExecuteAsync(timer);
-                            }
-                            else if (!timer.Async)
-                                Execute(timer);
-                            else
-                                // 不需要上下文流动，捕获所有异常
-                                ThreadPool.UnsafeQueueUserWorkItem(_processCallback, timer);
-
-
+                            timersToExecute.Add(timer);
                         }
-                        //else
-                        //{
-                        //    if (timer.Calling)
-                        //    {
-                        //        XTrace.WriteLine("定时器 {0} 还没执行完成", timer);
-                        //    }
-                        //    else if (Name.StartsWith("IScheduledTask") && timer.Period == 100 && timer.IsAsyncTask)
-                        //    {
-                        //        XTrace.WriteLine("定时器 {0} 执行，now {1}，还需要{2}ms", timer, now, ts);
-                        //    }
-                        //}
                     }
+                }
 
+                foreach (var timer in timersToExecute.AsSpan())
+                {
+                    if (_disposing) break;
+                    if (timer.IsAsyncTask)
+                    {
+                        if (timer.Task != null)
+                        {
+                            if (!timer.Task.IsCompleted)
+                            {
+                                XTrace.Write($"Task {timer} exception, task not completed but flag has been reset", LogLevel.Info);
+                                //timer.Task.GetAwaiter().GetResult();
+                            }
+                        }
+                        ExecuteAsync(timer);
+                    }
+                    else if (!timer.Async)
+                        Execute(timer);
+                    else
+                        ThreadPool.UnsafeQueueUserWorkItem(_processCallback, timer);
                 }
             }
             catch (ThreadAbortException) { break; }
@@ -452,7 +438,7 @@ public class TimerScheduler : IDisposable
         if (ms > MaxCost)
         {
             if (!timer.Async && !timer.IsAsyncTask)
-                XTrace.Write($"任务 {timer} 耗时过长 {ms:n0}ms，建议使用异步任务Async=true", LogLevel.Info);
+                XTrace.Write($"Task {timer} took too long {ms:n0}ms, consider using async task Async=true", LogLevel.Info);
         }
 
         timer.Timers++;

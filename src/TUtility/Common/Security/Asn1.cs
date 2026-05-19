@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text;
 using TUtility.StringExtension;
 
@@ -28,9 +28,9 @@ public class Asn1
         {
             case Asn1Tags.Boolean:
                 break;
-            case Asn1Tags.Integer: return "#" + (Value as Byte[]).ToHex(0, 32);
+            case Asn1Tags.Integer: return "#" + ((Value as Byte[])?.ToHex(0, 32) ?? string.Empty);
             case Asn1Tags.BitString:
-            case Asn1Tags.OctetString: return (Value as Byte[]).ToHex(0, 32);
+            case Asn1Tags.OctetString: return (Value as Byte[])?.ToHex(0, 32) ?? string.Empty;
             case Asn1Tags.Null: return "Null";
             case Asn1Tags.ObjectIdentifier:
                 if (Value is Oid oid) return oid.FriendlyName + " " + oid.Value;
@@ -69,7 +69,12 @@ public class Asn1
     /// <summary>读取</summary>
     /// <param name="data"></param>
     /// <returns></returns>
-    public static Asn1? Read(Byte[] data) => Read(new BinaryReader(new MemoryStream(data)));
+    public static Asn1? Read(Byte[] data)
+    {
+        using var ms = new MemoryStream(data);
+        using var reader = new BinaryReader(ms);
+        return Read(reader);
+    }
 
     /// <summary>读取</summary>
     /// <param name="stream"></param>
@@ -100,17 +105,20 @@ public class Asn1
                 case Asn1Tags.External:
                     break;
                 case Asn1Tags.Sequence:
-                    var reader2 = new BinaryReader(new MemoryStream(reader.ReadBytes(len)));
-                    var list = new List<Asn1>();
-                    while (true)
                     {
-                        var obj = Read(reader2);
-                        if (obj == null) break;
+                        using var ms2 = new MemoryStream(reader.ReadBytes(len));
+                        using var reader2 = new BinaryReader(ms2);
+                        var list = new List<Asn1>();
+                        while (true)
+                        {
+                            var obj = Read(reader2);
+                            if (obj == null) break;
 
-                        list.Add(obj);
+                            list.Add(obj);
+                        }
+                        asn.Value = list.ToArray();
+                        return asn;
                     }
-                    asn.Value = list.ToArray();
-                    return asn;
                 case Asn1Tags.Set:
                     break;
             }

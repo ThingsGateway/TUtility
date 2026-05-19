@@ -55,7 +55,7 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
             return rs;
         }
     }
-    private NonBlockingDictionary<TKey, CacheItem> _dict;
+    private volatile NonBlockingDictionary<TKey, CacheItem> _dict;
 
     private readonly TimerX _cleanupTimer;
     private int defaultExpire = 3600;
@@ -130,6 +130,11 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     public TValue GetOrAdd(TKey key, Func<TKey, TValue?> func)
     {
         CacheItem? item = null;
+        if (_dict.TryGetValue(key, out item) && item != null && !item.Expired)
+            return item.Visit()!;
+
+        var newItem = new CacheItem(func(key), defaultExpire);
+
         do
         {
             if (_dict.TryGetValue(key, out item) && item != null)
@@ -139,13 +144,10 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
                 else
                     TryRemove(key);
             }
-
-            item = new CacheItem(func(key), defaultExpire);
         }
-        while (!_dict.TryAdd(key, item));
+        while (!_dict.TryAdd(key, newItem));
 
-        return item.Visit()!;
-
+        return newItem.Visit()!;
     }
     /// <summary>
     /// 获取或添加值。
@@ -156,6 +158,11 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     public async Task<TValue> GetOrAdd(TKey key, Func<TKey, Task<TValue?>> func)
     {
         CacheItem? item = null;
+        if (_dict.TryGetValue(key, out item) && item != null && !item.Expired)
+            return item.Visit()!;
+
+        var newItem = new CacheItem(await func(key).ConfigureAwait(false), defaultExpire);
+
         do
         {
             if (_dict.TryGetValue(key, out item) && item != null)
@@ -165,13 +172,10 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
                 else
                     TryRemove(key);
             }
-
-            item = new CacheItem(await func(key).ConfigureAwait(false), defaultExpire);
         }
-        while (!_dict.TryAdd(key, item));
+        while (!_dict.TryAdd(key, newItem));
 
-        return item.Visit()!;
-
+        return newItem.Visit()!;
     }
     /// <summary>
     /// 获取或添加值。
@@ -182,6 +186,11 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     public TValue GetOrAdd(TKey key, Func<TValue?> func)
     {
         CacheItem? item = null;
+        if (_dict.TryGetValue(key, out item) && item != null && !item.Expired)
+            return item.Visit()!;
+
+        var newItem = new CacheItem(func(), defaultExpire);
+
         do
         {
             if (_dict.TryGetValue(key, out item) && item != null)
@@ -191,12 +200,10 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
                 else
                     TryRemove(key);
             }
-            item = new CacheItem(func(), defaultExpire);
         }
-        while (!_dict.TryAdd(key, item));
+        while (!_dict.TryAdd(key, newItem));
 
-        return item.Visit()!;
-
+        return newItem.Visit()!;
     }
 
     /// <summary>
@@ -208,6 +215,11 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     public async Task<TValue> GetOrAdd(TKey key, Func<Task<TValue?>> func)
     {
         CacheItem? item = null;
+        if (_dict.TryGetValue(key, out item) && item != null && !item.Expired)
+            return item.Visit()!;
+
+        var newItem = new CacheItem(await func().ConfigureAwait(false), defaultExpire);
+
         do
         {
             if (_dict.TryGetValue(key, out item) && item != null)
@@ -217,12 +229,10 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
                 else
                     TryRemove(key);
             }
-            item = new CacheItem(await func().ConfigureAwait(false), defaultExpire);
         }
-        while (!_dict.TryAdd(key, item));
+        while (!_dict.TryAdd(key, newItem));
 
-        return item.Visit()!;
-
+        return newItem.Visit()!;
     }
 
     /// <summary>

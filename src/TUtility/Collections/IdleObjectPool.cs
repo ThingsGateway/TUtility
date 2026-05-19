@@ -99,23 +99,24 @@ public abstract class IdleObjectPool<T> : SafetyDestructionDisposableObject, IPo
         Item? pi = null;
         do
         {
-            // 从空闲集合借一个
             if (_free.TryPop(out pi) || _free2.TryDequeue(out pi))
             {
-                Interlocked.Decrement(ref _FreeCount);
+                if (pi.Value != null && OnGet(pi.Value))
+                {
+                    Interlocked.Decrement(ref _FreeCount);
+                    break;
+                }
             }
             else
             {
-                // 超出最大值后，抛出异常
                 var count = BusyCount;
                 if (Max > 0 && count >= Max)
                 {
-                    var msg = $"申请失败，已有 {count:n0} 达到或超过最大值 {Max:n0}";
+                    var msg = $"Application failed, {count:n0} already reached or exceeded maximum {Max:n0}";
                     WriteLog("Acquire Max " + msg);
                     throw new Exception(Name + " " + msg);
                 }
 
-                // 借不到，增加
                 pi = new Item
                 {
                     Value = OnCreate(),
@@ -126,10 +127,9 @@ public abstract class IdleObjectPool<T> : SafetyDestructionDisposableObject, IPo
                 WriteLog($"Acquire Create Free={FreeCount} Busy={count + 1}");
 #endif
 
+                if (pi.Value != null && OnGet(pi.Value)) break;
             }
-
-            // 借出时如果不可用，再次借取
-        } while (pi.Value == null || !OnGet(pi.Value));
+        } while (true);
 
         // 最后时间
         pi.LastTime = TimerX.Now;

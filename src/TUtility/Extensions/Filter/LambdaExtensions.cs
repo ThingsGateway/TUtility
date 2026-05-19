@@ -110,7 +110,7 @@ static class SortHelper<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTyp
                     current = prop.GetValueFast(current);
                     if (i == properties.Count - 1)
                     {
-                        if(prop.PropertyType == typeof(object))
+                        if (prop.PropertyType == typeof(object))
                         {
                             current = current.ToString();
                         }

@@ -1057,8 +1057,8 @@ public static partial class StringHelper
             }
             else
             {
-                i--;
-                continue;
+                i--;        // 退回一步
+                continue;   // for 循环 i += 2，净推进 1
             }
         }
 

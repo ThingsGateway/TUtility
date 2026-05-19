@@ -4,19 +4,13 @@ namespace TUtility.Test.CommonTest;
 
 public class Crc32Tests
 {
-    #region Table
+    #region Compute
 
     [Fact]
-    public void Table_ShouldHave256Entries()
+    public void Compute_KnownData_ShouldReturnCorrectCrc()
     {
-        Assert.Equal(256, Crc32.Table.Length);
-    }
-
-    [Fact]
-    public void Table_ShouldBeInitialized()
-    {
-        Assert.NotEqual(0u, Crc32.Table[1]);
-        Assert.NotEqual(0u, Crc32.Table[255]);
+        var crc = Crc32.Compute("123456789"u8.ToArray());
+        Assert.Equal(0xCBF43926u, crc);
     }
 
     #endregion

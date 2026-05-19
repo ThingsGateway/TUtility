@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 
 #pragma warning disable CA2000 // 丢失范围之前释放对象
 #pragma warning disable CA5401
@@ -25,26 +25,42 @@ public static class SecurityHelper
     /// <param name="key"></param>
     /// <returns></returns>
 #pragma warning disable CA5350 // 不要使用弱加密算法
-    public static Byte[] SHA1(this Byte[] data, Byte[] key) => new HMACSHA1(key).ComputeHash(data);
+    public static Byte[] SHA1(this Byte[] data, Byte[] key)
+    {
+        using var hmac = new HMACSHA1(key);
+        return hmac.ComputeHash(data);
+    }
 #pragma warning restore CA5350 // 不要使用弱加密算法
 
     /// <summary>SHA256</summary>
     /// <param name="data"></param>
     /// <param name="key"></param>
     /// <returns></returns>
-    public static Byte[] SHA256(this Byte[] data, Byte[] key) => new HMACSHA256(key).ComputeHash(data);
+    public static Byte[] SHA256(this Byte[] data, Byte[] key)
+    {
+        using var hmac = new HMACSHA256(key);
+        return hmac.ComputeHash(data);
+    }
 
     /// <summary>SHA384</summary>
     /// <param name="data"></param>
     /// <param name="key"></param>
     /// <returns></returns>
-    public static Byte[] SHA384(this Byte[] data, Byte[] key) => new HMACSHA384(key).ComputeHash(data);
+    public static Byte[] SHA384(this Byte[] data, Byte[] key)
+    {
+        using var hmac = new HMACSHA384(key);
+        return hmac.ComputeHash(data);
+    }
 
     /// <summary>SHA512</summary>
     /// <param name="data"></param>
     /// <param name="key"></param>
     /// <returns></returns>
-    public static Byte[] SHA512(this Byte[] data, Byte[] key) => new HMACSHA512(key).ComputeHash(data);
+    public static Byte[] SHA512(this Byte[] data, Byte[] key)
+    {
+        using var hmac = new HMACSHA512(key);
+        return hmac.ComputeHash(data);
+    }
 
     /// <summary>Murmur128哈希</summary>
     /// <param name="data"></param>
@@ -93,6 +109,7 @@ public static class SecurityHelper
             // CBC填充依赖IV，要求加解密的IV一致，而ECB填充则不需要
             var iv = new Byte[sa.IV.Length];
             iv.Write(0, pass);
+            for (var i = 0; i < iv.Length; i++) iv[i] = (byte)(iv[i] ^ 0x5A);
             sa.IV = iv;
 
             sa.Mode = mode;
@@ -158,6 +175,7 @@ public static class SecurityHelper
             // CBC填充依赖IV，要求加解密的IV一致，而ECB填充则不需要
             var iv = new Byte[sa.IV.Length];
             iv.Write(0, pass);
+            for (var i = 0; i < iv.Length; i++) iv[i] = (byte)(iv[i] ^ 0x5A);
             sa.IV = iv;
 
             sa.Mode = mode;
@@ -241,11 +259,4 @@ public static class SecurityHelper
     }
     #endregion
 
-    #region RC4
-    /// <summary>RC4对称加密算法</summary>
-    /// <param name="data"></param>
-    /// <param name="pass"></param>
-    /// <returns></returns>
-    public static Byte[] RC4(this Byte[] data, Byte[] pass) => TUtility.RC4.Encrypt(data, pass);
-    #endregion
 }

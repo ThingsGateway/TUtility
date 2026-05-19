@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using TUtility.StringExtension;
 
 namespace TUtility;
@@ -155,30 +155,7 @@ public static class RSAHelper
     #endregion
 
     #region 数字签名
-    /// <summary>签名，MD5散列</summary>
-    /// <param name="data"></param>
-    /// <param name="priKey"></param>
-    /// <returns></returns>
-    public static Byte[] Sign(Byte[] data, String priKey)
-    {
-        var rsa = Create(priKey);
 
-        return rsa.SignData(data, MD5.Create());
-    }
-
-    /// <summary>验证，MD5散列</summary>
-    /// <param name="data"></param>
-    /// <param name="pukKey"></param>
-    /// <param name="rgbSignature"></param>
-    /// <returns></returns>
-    public static Boolean Verify(Byte[] data, String pukKey, Byte[] rgbSignature)
-    {
-        var rsa = Create(pukKey);
-
-        return rsa.VerifyData(data, MD5.Create(), rgbSignature);
-    }
-
-    private static HashAlgorithm _sha256 = SHA256.Create();
     /// <summary>RS256</summary>
     /// <param name="data"></param>
     /// <param name="priKey"></param>
@@ -186,7 +163,7 @@ public static class RSAHelper
     public static Byte[] SignSha256(this Byte[] data, String priKey)
     {
         var rsa = Create(priKey);
-        return rsa.SignData(data, _sha256);
+        return rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
     }
 
     /// <summary>RS256</summary>
@@ -197,10 +174,9 @@ public static class RSAHelper
     public static Boolean VerifySha256(this Byte[] data, String pukKey, Byte[] rgbSignature)
     {
         var rsa = Create(pukKey);
-        return rsa.VerifyData(data, _sha256, rgbSignature);
+        return rsa.VerifyData(data, rgbSignature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
     }
 
-    private static HashAlgorithm _sha384 = SHA384.Create();
     /// <summary>RS384</summary>
     /// <param name="data"></param>
     /// <param name="priKey"></param>
@@ -208,7 +184,7 @@ public static class RSAHelper
     public static Byte[] SignSha384(this Byte[] data, String priKey)
     {
         var rsa = Create(priKey);
-        return rsa.SignData(data, _sha384);
+        return rsa.SignData(data, HashAlgorithmName.SHA384, RSASignaturePadding.Pkcs1);
     }
 
     /// <summary>RS384</summary>
@@ -219,10 +195,9 @@ public static class RSAHelper
     public static Boolean VerifySha384(this Byte[] data, String pukKey, Byte[] rgbSignature)
     {
         var rsa = Create(pukKey);
-        return rsa.VerifyData(data, _sha384, rgbSignature);
+        return rsa.VerifyData(data, rgbSignature, HashAlgorithmName.SHA384, RSASignaturePadding.Pkcs1);
     }
 
-    private static HashAlgorithm _sha512 = SHA512.Create();
     /// <summary>RS512</summary>
     /// <param name="data"></param>
     /// <param name="priKey"></param>
@@ -230,7 +205,7 @@ public static class RSAHelper
     public static Byte[] SignSha512(this Byte[] data, String priKey)
     {
         var rsa = Create(priKey);
-        return rsa.SignData(data, _sha512);
+        return rsa.SignData(data, HashAlgorithmName.SHA512, RSASignaturePadding.Pkcs1);
     }
 
     /// <summary>RS512</summary>
@@ -241,7 +216,7 @@ public static class RSAHelper
     public static Boolean VerifySha512(this Byte[] data, String pukKey, Byte[] rgbSignature)
     {
         var rsa = Create(pukKey);
-        return rsa.VerifyData(data, _sha512, rgbSignature);
+        return rsa.VerifyData(data, rgbSignature, HashAlgorithmName.SHA512, RSASignaturePadding.Pkcs1);
     }
     #endregion
 

@@ -1,4 +1,4 @@
-﻿namespace TUtility;
+namespace TUtility;
 
 /// <summary>CRC16校验</summary>
 public sealed class Crc16
@@ -54,9 +54,9 @@ public sealed class Crc16
     /// <param name = "value">
     /// the byte is taken as the lower 8 bits of value
     /// </param>
-    public Crc16 Update(Int16 value)
+    public Crc16 Update(Byte value)
     {
-        Value = (UInt16)((Value << 8) ^ CrcTable[((Value >> 8) ^ value)]);
+        Value = (UInt16)((Value << 8) ^ CrcTable[((Value >> 8) ^ value) & 0xFF]);
 
         return this;
     }
@@ -106,20 +106,22 @@ public sealed class Crc16
         if (count <= 0) count = stream.Length - stream.Position;
 
         var crc = (UInt16)(Value ^ CrcSeed);
-        while (--count >= 0)
+        var buffer = ArrayPool<Byte>.Shared.Rent(4096);
+        try
         {
-            var b = stream.ReadByte();
-            if (b == -1) break;
-
-            crc = (UInt16)((crc << 8) ^ CrcTable[(crc >> 8 ^ b) & 0xFF]);
-            //crc ^= (Byte)b;
-            //for (var i = 0; i < 8; i++)
-            //{
-            //    if ((crc & 0x0001) != 0)
-            //        crc = (UInt16)((crc >> 1) ^ 0xa001);
-            //    else
-            //        crc = (UInt16)(crc >> 1);
-            //}
+            while (count > 0)
+            {
+                var bytesToRead = (int)Math.Min(count, buffer.Length);
+                var bytesRead = stream.Read(buffer, 0, bytesToRead);
+                if (bytesRead == 0) break;
+                count -= bytesRead;
+                for (var i = 0; i < bytesRead; i++)
+                    crc = (UInt16)((crc << 8) ^ CrcTable[(crc >> 8 ^ buffer[i]) & 0xFF]);
+            }
+        }
+        finally
+        {
+            ArrayPool<Byte>.Shared.Return(buffer);
         }
         Value = crc;
 
@@ -200,7 +202,7 @@ public sealed class Crc16
 
         if (count <= 0) count = data.Length - offset;
 
-        for (var i = offset; i < count; i++)
+        for (var i = offset; i < offset + count; i++)
         {
             b = data[i];
             u = (UInt16)(crc_ta[(b ^ u) & 15] ^ (u >> 4));
@@ -220,11 +222,23 @@ public sealed class Crc16
 
         UInt16 u = 0xFFFF;
 
-        while (stream.Position < stream.Length)
+        var buffer = ArrayPool<Byte>.Shared.Rent(4096);
+        try
         {
-            var b = stream.ReadByte();
-            u = (UInt16)(crc_ta[(b ^ u) & 15] ^ (u >> 4));
-            u = (UInt16)(crc_ta[((b >> 4) ^ u) & 15] ^ (u >> 4));
+            int bytesRead;
+            while ((bytesRead = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                for (var i = 0; i < bytesRead; i++)
+                {
+                    var b = buffer[i];
+                    u = (UInt16)(crc_ta[(b ^ u) & 15] ^ (u >> 4));
+                    u = (UInt16)(crc_ta[((b >> 4) ^ u) & 15] ^ (u >> 4));
+                }
+            }
+        }
+        finally
+        {
+            ArrayPool<Byte>.Shared.Return(buffer);
         }
 
         return u;

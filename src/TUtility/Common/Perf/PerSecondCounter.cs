@@ -20,6 +20,7 @@ public class PerSecondCounter
     private int _currentIndex;
     private long _lastTickSeconds;
     private long _maxValue;
+    private readonly object _tickLock = new();
 
     /// <summary>
     /// 初始化每秒计数器。
@@ -41,7 +42,8 @@ public class PerSecondCounter
     public void Increment()
     {
         TickIfNeeded();
-        var newValue = Interlocked.Increment(ref _slots[_currentIndex]);
+        int idx = _currentIndex;
+        var newValue = Interlocked.Increment(ref _slots[idx]);
         UpdateMax(newValue);
     }
 
@@ -92,20 +94,23 @@ public class PerSecondCounter
 
     private void TickIfNeeded()
     {
-        long nowSeconds = GetCurrentSeconds();
-        long delta = nowSeconds - Interlocked.Read(ref _lastTickSeconds);
-        if (delta <= 0) return;
-
-        for (long i = 0; i < delta; i++)
+        lock (_tickLock)
         {
-            int nextIndex = (_currentIndex + 1) % _windowSize;
-            Interlocked.Exchange(ref _slots[nextIndex], 0);
-            _currentIndex = nextIndex;
+            long nowSeconds = GetCurrentSeconds();
+            long delta = nowSeconds - Interlocked.Read(ref _lastTickSeconds);
+            if (delta <= 0) return;
+
+            for (long i = 0; i < delta; i++)
+            {
+                int nextIndex = (_currentIndex + 1) % _windowSize;
+                Interlocked.Exchange(ref _slots[nextIndex], 0);
+                _currentIndex = nextIndex;
+            }
+
+            Interlocked.Exchange(ref _lastTickSeconds, nowSeconds);
+
+            RecalculateMax();
         }
-
-        Interlocked.Exchange(ref _lastTickSeconds, nowSeconds);
-
-        RecalculateMax();
     }
 
     private void RecalculateMax()

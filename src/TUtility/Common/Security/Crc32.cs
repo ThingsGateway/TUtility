@@ -1,4 +1,4 @@
-﻿namespace TUtility;
+namespace TUtility;
 
 /// <summary>CRC32校验</summary>
 /// <remarks>
@@ -31,7 +31,7 @@ public sealed class Crc32 //: HashAlgorithm
 
     #region 数据表
     /// <summary>校验表</summary>
-    public readonly static UInt32[] Table;
+    private readonly static UInt32[] Table;
 
     static Crc32()
     {
@@ -87,7 +87,7 @@ public sealed class Crc32 //: HashAlgorithm
     public Crc32 Update(Byte[] buffer, Int32 offset = 0, Int32 count = -1)
     {
         ArgumentNullException.ThrowIfNull(buffer);
-        //if (count < 0) throw new ArgumentOutOfRangeException("count", "Count不能小于0！");
+        //if (count < 0) throw new ArgumentOutOfRangeException("count", "Count cannot be less than 0!");
         if (count < 0) count = buffer.Length;
         if (offset < 0 || offset + count > buffer.Length) throw new ArgumentOutOfRangeException(nameof(offset));
 
@@ -119,15 +119,25 @@ public sealed class Crc32 //: HashAlgorithm
     public Crc32 Update(Stream stream, Int64 count = -1)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        //if (count < 0) throw new ArgumentOutOfRangeException("count", "Count不能小于0！");
+        //if (count < 0) throw new ArgumentOutOfRangeException("count", "Count cannot be less than 0!");
         if (count <= 0) count = Int64.MaxValue;
 
-        while (--count >= 0)
+        var buffer = ArrayPool<Byte>.Shared.Rent(4096);
+        try
         {
-            var b = stream.ReadByte();
-            if (b == -1) break;
-
-            crc = Table[(crc ^ b) & 0xFF] ^ (crc >> 8);
+            while (count > 0)
+            {
+                var bytesToRead = (int)Math.Min(count, buffer.Length);
+                var bytesRead = stream.Read(buffer, 0, bytesToRead);
+                if (bytesRead == 0) break;
+                count -= bytesRead;
+                for (var i = 0; i < bytesRead; i++)
+                    crc = Table[(crc ^ buffer[i]) & 0xFF] ^ (crc >> 8);
+            }
+        }
+        finally
+        {
+            ArrayPool<Byte>.Shared.Return(buffer);
         }
 
         return this;

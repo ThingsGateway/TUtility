@@ -244,7 +244,7 @@ public static class IOHelper
     /// <returns>实际写入字节数</returns>
     public static Stream WriteEncodedInt(this Stream stream, Int64 value)
     {
-        var _encodes = new Byte[16];
+        Span<Byte> _encodes = stackalloc Byte[16];
 
         var count = 0;
         var num = (UInt64)value;
@@ -255,7 +255,7 @@ public static class IOHelper
         }
         _encodes[count++] = (Byte)num;
 
-        stream.Write(_encodes, 0, count);
+        stream.Write(_encodes.Slice(0, count));
 
         return stream;
     }

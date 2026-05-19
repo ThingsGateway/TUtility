@@ -535,7 +535,7 @@ public class TimerX : ITimerx
     /// <returns></returns>
     public Boolean Change(TimeSpan dueTime, TimeSpan period)
     {
-        return Change(dueTime.Milliseconds, period.Milliseconds);
+        return Change((int)dueTime.TotalMilliseconds, (int)period.TotalMilliseconds);
     }
     /// <summary>
     /// 更改计时器的启动时间和方法调用之间的时间间隔。

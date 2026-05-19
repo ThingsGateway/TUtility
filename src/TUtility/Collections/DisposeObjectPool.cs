@@ -55,6 +55,7 @@ public class DisposeObjectPool<T> : SafetyDestructionDisposableObject where T : 
             }
 
             var pi = _free.Pop();
+            if (!OnGet(pi)) return default;
             _busy.Add(pi);
             return pi;
         }

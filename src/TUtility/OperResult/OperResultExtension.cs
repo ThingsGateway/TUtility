@@ -43,7 +43,7 @@ public static class OperResultExtension
         }
         catch (Exception ex)
         {
-            return new OperResult<TResult>($"转换失败-原始字节数组  {result.Content.Span.ToHexString(' ')}，长度 {result.Content.Span.Length}", ex);
+            return new OperResult<TResult>($"Conversion failed - original byte array {result.Content.Span.ToHexString(' ')}, length {result.Content.Span.Length}", ex);
         }
     }
     /// <summary>
@@ -57,7 +57,7 @@ public static class OperResultExtension
         }
         catch (Exception ex)
         {
-            return new OperResult<TResult>($"转换失败-原始字节数组  {result.Content.Span.ToHexString(' ')}，长度 {result.Content.Span.Length}", ex);
+            return new OperResult<TResult>($"Conversion failed - original byte array {result.Content.Span.ToHexString(' ')}, length {result.Content.Span.Length}", ex);
         }
     }
 

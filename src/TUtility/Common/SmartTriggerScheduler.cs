@@ -61,25 +61,40 @@ public class SmartTriggerScheduler
         {
             Func<CancellationToken, Task>? actionToRun = null;
 
-            // 拷贝 _action，并清除等待标记
             lock (_lock)
             {
-                _hasPending = false;       // 当前这一轮已经处理了触发
-                actionToRun = _action;     // 拷贝要执行的逻辑（避免锁内执行）
+                _hasPending = false;
+                actionToRun = _action;
             }
 
-            // 执行外部提供的方法
-            await actionToRun(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await actionToRun(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                lock (_lock) { _isRunning = false; }
+                return;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"SmartTriggerScheduler action error: {ex}");
+            }
 
-            // 等待 delay 时间，进入冷却期
-            await Task.Delay(_delay, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await Task.Delay(_delay, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                lock (_lock) { _isRunning = false; }
+                return;
+            }
 
             lock (_lock)
             {
-                // 冷却期后检查是否在这段时间内有新的触发
                 if (!_hasPending)
                 {
-                    // 没有新的触发了，结束执行循环
                     _isRunning = false;
                     return;
                 }

@@ -1,4 +1,5 @@
-﻿using System.Runtime.CompilerServices;
+using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 
 namespace TUtility;
@@ -124,8 +125,8 @@ public class Murmur128 : HashAlgorithm
         _H2 += _H1;
 
         var result = new Byte[16];
-        Array.Copy(BitConverter.GetBytes(_H1), 0, result, 0, 8);
-        Array.Copy(BitConverter.GetBytes(_H2), 0, result, 8, 8);
+        BinaryPrimitives.WriteUInt64LittleEndian(result.AsSpan(0, 8), _H1);
+        BinaryPrimitives.WriteUInt64LittleEndian(result.AsSpan(8, 8), _H2);
 
         return result;
     }

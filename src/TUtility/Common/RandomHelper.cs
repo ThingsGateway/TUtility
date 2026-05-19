@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------------------------
+//------------------------------------------------------------------------------
 //  此代码版权声明为全文件覆盖，如有原作者特别声明，会在下方手动补充
 //  此代码版权（除特别声明外的代码）归作者本人Diego所有
 //  源代码使用协议遵循本仓库的开源协议及附加协议
@@ -26,15 +26,11 @@ public static class RandomHelper
     public static string CreateLetter(int Length)
     {
         char[] Pattern = new char[] { 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z' };
-        string result = "";
-        int n = Pattern.Length;
-        System.Random random = new Random(~unchecked((int)DateTime.UtcNow.Ticks));
-        for (int i = 0; i < Length; i++)
+        return string.Create(Length, Pattern, (span, pattern) =>
         {
-            int rnd = random.Next(0, n);
-            result += Pattern[rnd];
-        }
-        return result;
+            for (var i = 0; i < span.Length; i++)
+                span[i] = pattern[Random.Shared.Next(0, pattern.Length)];
+        });
     }
 
     /// <summary>
@@ -45,15 +41,11 @@ public static class RandomHelper
     public static string CreateLetterAndNumber(int Length)
     {
         char[] Pattern = new char[] { 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9' };
-        string result = "";
-        int n = Pattern.Length;
-        System.Random random = new Random(~unchecked((int)DateTime.UtcNow.Ticks));
-        for (int i = 0; i < Length; i++)
+        return string.Create(Length, Pattern, (span, pattern) =>
         {
-            int rnd = random.Next(0, n);
-            result += Pattern[rnd];
-        }
-        return result;
+            for (var i = 0; i < span.Length; i++)
+                span[i] = pattern[Random.Shared.Next(0, pattern.Length)];
+        });
     }
 
     /// <summary>
@@ -64,15 +56,11 @@ public static class RandomHelper
     public static string CreateLetterAndNumberLower(int Length)
     {
         char[] Pattern = new char[] { 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9' };
-        string result = "";
-        int n = Pattern.Length;
-        System.Random random = new Random(~unchecked((int)DateTime.UtcNow.Ticks));
-        for (int i = 0; i < Length; i++)
+        return string.Create(Length, Pattern, (span, pattern) =>
         {
-            int rnd = random.Next(0, n);
-            result += Pattern[rnd];
-        }
-        return result;
+            for (var i = 0; i < span.Length; i++)
+                span[i] = pattern[Random.Shared.Next(0, pattern.Length)];
+        });
     }
 
     /// <summary>

@@ -43,11 +43,8 @@ public static class FileHelper
             return null;
         }
 
-        StreamReader streamReader = new StreamReader(path, encoding);
-        string result = streamReader.ReadToEnd();
-        streamReader.Close();
-        streamReader.Dispose();
-        return result;
+        using var streamReader = new StreamReader(path, encoding);
+        return streamReader.ReadToEnd();
     }
 
     /// <summary>

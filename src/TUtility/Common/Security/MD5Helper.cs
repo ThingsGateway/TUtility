@@ -1,4 +1,4 @@
-﻿namespace TUtility;
+namespace TUtility;
 
 using System.Security.Cryptography;
 using System.Text;
@@ -44,15 +44,16 @@ public static class MD5Helper
     {
         var data = MD5.HashData(bytes);
 
-        var stringBuilder = new StringBuilder();
-        for (var i = 0; i < data.Length; i++)
+        if (uppercase)
         {
-            stringBuilder.Append(data[i].ToString("x2"));
+            var md5String = Convert.ToHexString(data);
+            return !is16 ? md5String : md5String.Substring(8, 16);
         }
-
-        var md5String = stringBuilder.ToString();
-        var hash = !is16 ? md5String : md5String.Substring(8, 16);
-        return !uppercase ? hash : hash.ToUpper();
+        else
+        {
+            var md5String = Convert.ToHexString(data).ToLowerInvariant();
+            return !is16 ? md5String : md5String.Substring(8, 16);
+        }
     }
 
     /// <summary>

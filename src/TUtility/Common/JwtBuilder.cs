@@ -1,4 +1,4 @@
-﻿// ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
 // 此代码版权（除特别声明或在XREF结尾的命名空间的代码）归作者本人若汝棋茗所有
 // 源代码使用协议遵循本仓库的开源协议及附加协议，若本仓库没有设置，则按MIT开源协议授权
 // CSDN博客：https://blog.csdn.net/qq_40374647
@@ -11,6 +11,8 @@
 // ------------------------------------------------------------------------------
 
 
+using System.Security.Cryptography;
+using System.Text;
 using TUtility.Json.Extension;
 using TUtility.StringExtension;
 
@@ -138,7 +140,7 @@ public class JwtBuilder
         //    "ES256" => ECDsaHelper.SignSha256(data, Secret),
         //    "ES384" => ECDsaHelper.SignSha384(data, Secret),
         //    "ES512" => ECDsaHelper.SignSha512(data, Secret),
-        //    _ => throw new InvalidOperationException($"不支持的算法[{alg}]"),
+        //    _ => throw new InvalidOperationException($"Unsupported algorithm [{alg}]"),
         //};
 
         if (_encodes.TryGetValue(alg, out var enc) && enc != null)
@@ -235,7 +237,7 @@ public class JwtBuilder
         //    "HS256" => data.SHA256(sec),
         //    "HS384" => data.SHA384(sec),
         //    "HS512" => data.SHA512(sec),
-        //    _ => throw new InvalidOperationException($"不支持的算法[{alg}]"),
+        //    _ => throw new InvalidOperationException($"Unsupported algorithm [{alg}]"),
         //};
         //return sign.ToUrlBase64() == ts[2];
 
@@ -244,7 +246,14 @@ public class JwtBuilder
             if (dec != null) return dec(data, Secret, ts[2].ToBase64());
 
             // 没有验证算法，对比签名
-            if (_encodes.TryGetValue(Algorithm, out var enc) && enc != null) return enc(data, Secret).ToUrlBase64() == ts[2];
+            if (_encodes.TryGetValue(Algorithm, out var enc) && enc != null)
+            {
+                var expected = enc(data, Secret).ToUrlBase64();
+                var actual = ts[2];
+                if (expected.Length != actual.Length) { message = "Signature length mismatch"; return false; }
+                return CryptographicOperations.FixedTimeEquals(
+                    Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(actual));
+            }
         }
 
         throw new InvalidOperationException($"Unsupported algorithm [{Algorithm}]");

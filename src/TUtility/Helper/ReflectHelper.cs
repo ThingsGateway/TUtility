@@ -390,7 +390,7 @@ public static class ReflectHelper
         {
             if (item.Name == name)
             {
-                if (paramCount >= 0 && item.GetParameters().Length == paramCount)
+                if (paramCount < 0 || item.GetParameters().Length == paramCount)
                 {
                     list.Add(item);
                 }

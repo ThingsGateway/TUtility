@@ -65,8 +65,9 @@ public class Loggers : Logger
                 log.Log(logLevel, source, message, exception!);
             }
         }
-        catch
+        catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine($"Loggers.Log error: {ex}");
         }
     }
 

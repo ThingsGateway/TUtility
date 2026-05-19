@@ -8,7 +8,7 @@ public abstract class Pool<T> : IPool<T> where T : class
     /// <summary>对象池大小。默认CPU*2，初始化后改变无效</summary>
     public Int32 Max { get; set; }
 
-    private Item[]? _items;
+    private volatile Item[]? _items;
     private T? _current;
 
     private struct Item
@@ -117,24 +117,18 @@ public abstract class Pool<T> : IPool<T> where T : class
     {
         var count = 0;
 
-        if (_current != null)
-        {
-            _current = null;
-            count++;
-        }
+        var old = Interlocked.Exchange(ref _current, null);
+        if (old != null) count++;
 
         var items = _items;
         if (items == null) return count;
 
         for (var i = 0; i < items.Length; ++i)
         {
-            if (items[i].Value != null)
-            {
-                items[i].Value = null;
-                count++;
-            }
+            var oldItem = Interlocked.Exchange(ref items[i].Value, null);
+            if (oldItem != null) count++;
         }
-        _items = null;
+        Interlocked.Exchange(ref _items, null);
 
         return count;
     }

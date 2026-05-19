@@ -261,6 +261,7 @@ public partial class MachineInfo
         if (reg != null) str = reg.GetValue("MachineGuid") + string.Empty;
         if (string.IsNullOrEmpty(str))
         {
+            reg?.Dispose();
             reg = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
             reg = reg?.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
             if (reg != null) str = reg.GetValue("MachineGuid") + string.Empty;
@@ -268,6 +269,7 @@ public partial class MachineInfo
 
         if (!string.IsNullOrEmpty(str)) Guid = str;
 
+        reg?.Dispose();
         reg = Registry.LocalMachine.OpenSubKey(@"SYSTEM\HardwareConfig");
         if (reg != null)
         {
@@ -277,8 +279,12 @@ public partial class MachineInfo
             if (!string.IsNullOrEmpty(str) && !str.EqualIgnoreCase("FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")) UUID = str;
         }
 
+        reg?.Dispose();
         reg = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS");
-        reg ??= Registry.LocalMachine.OpenSubKey(@"SYSTEM\HardwareConfig\Current");
+        if (reg == null)
+        {
+            reg = Registry.LocalMachine.OpenSubKey(@"SYSTEM\HardwareConfig\Current");
+        }
         if (reg != null)
         {
             Product = (reg.GetValue("SystemProductName")?.ToString())?.Replace("System Product Name", null);
@@ -288,8 +294,11 @@ public partial class MachineInfo
             if (string.IsNullOrEmpty(Vendor)) Vendor = reg.GetValue("ASUSTeK COMPUTER INC.") + string.Empty;
         }
 
+        reg?.Dispose();
         reg = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
         if (reg != null) Processor = reg.GetValue("ProcessorNameString") + string.Empty;
+
+        reg?.Dispose();
 
         // 旧版系统（如win2008）没有UUID的注册表项，需要用wmic查询。也可能因为过去的某个BUG，导致GUID跟UUID相等
         if (string.IsNullOrEmpty(UUID) || UUID == Guid || string.IsNullOrEmpty(Vendor))
@@ -587,7 +596,7 @@ public partial class MachineInfo
             }
             else
             {
-                if (XTrace.Log.LogLevel <= LogLevel.Debug) XTrace.Write("Temperature信息无法读取", LogLevel.Debug);
+                if (XTrace.Log.LogLevel <= LogLevel.Debug) XTrace.Write("Temperature info cannot be read", LogLevel.Debug);
                 _excludes.Add(nameof(Temperature));
                 Temperature = 0;
             }
@@ -607,7 +616,7 @@ public partial class MachineInfo
             }
             else
             {
-                if (XTrace.Log.LogLevel <= LogLevel.Debug) XTrace.Write("Battery信息无法读取", LogLevel.Debug);
+                if (XTrace.Log.LogLevel <= LogLevel.Debug) XTrace.Write("Battery info cannot be read", LogLevel.Debug);
                 _excludes.Add(nameof(Battery));
                 Battery = 0;
             }
@@ -763,7 +772,7 @@ public partial class MachineInfo
             }
             catch
             {
-                _excludes.Add(nameof(_excludes));
+                _excludes.Add(nameof(CpuRate));
             }
         }
     }
@@ -873,7 +882,7 @@ public partial class MachineInfo
         }
         catch { return false; }
 
-        return false;
+        return true;
     }
 
     /// <summary>读取文件信息，分割为字典</summary>

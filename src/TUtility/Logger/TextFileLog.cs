@@ -131,7 +131,7 @@ public class TextFileLog : Logger
         catch (Exception ex)
         {
             _logFileError++;
-            Console.WriteLine($"创建日志文件失败：{ex}");
+            Console.WriteLine($"Failed to create log file: {ex}");
             return null;
         }
     }
@@ -160,7 +160,7 @@ public class TextFileLog : Logger
             try
             {
                 // 使用 File.GetLastWriteTimeUtc
-                var writeTime = File.GetLastAccessTimeUtc(path);
+                var writeTime = File.GetLastWriteTimeUtc(path);
                 if (writeTime > latestTime)
                 {
                     latestTime = writeTime;
