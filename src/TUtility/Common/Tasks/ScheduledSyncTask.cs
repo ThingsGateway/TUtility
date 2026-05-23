@@ -51,7 +51,7 @@ public class ScheduledSyncTask : SafetyDestructionDisposableObject, IScheduledTa
     {
         _timer?.Dispose();
         if (!Check())
-            _timer = new TimerX(TimerCallback, _state, IntervalMS, IntervalMS, $"{nameof(IScheduledTask)}") { Async = true, Reentrant = false };
+            _timer = new TimerX(TimerCallback, _state, IntervalMS, IntervalMS, nameof(IScheduledTask)) { Async = true, Reentrant = false };
     }
 
     private void TimerCallback(object? state)

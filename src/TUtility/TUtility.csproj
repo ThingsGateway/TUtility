@@ -16,6 +16,10 @@
 
 
 	<ItemGroup>
+		<EmbeddedResource Include="Localization\*.json" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<PackageReference Include="TouchSocket.Core" Version="$(TouchSocketVersion)" />
 	</ItemGroup>
 

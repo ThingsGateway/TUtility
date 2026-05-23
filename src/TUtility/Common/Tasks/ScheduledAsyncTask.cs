@@ -92,7 +92,7 @@ public class ScheduledAsyncTask : SafetyDestructionDisposableObject, IScheduledT
             }
             else
             {
-                _timer = new TimerX(DoAsync, _state, IntervalMS, IntervalMS, $"{nameof(IScheduledTask)}") { Async = true, Reentrant = false };
+                _timer = new TimerX(DoAsync, _state, IntervalMS, IntervalMS, nameof(IScheduledTask)) { Async = true, Reentrant = false };
             }
         }
 

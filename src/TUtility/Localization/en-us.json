@@ -1,0 +1,23 @@
+{
+  "DataFormatEnum": {
+    "ABCD": { "description": "Big-Endian (ABCD)" },
+    "BADC": { "description": "Big-Endian Swap (BADC)" },
+    "CDAB": { "description": "Little-Endian Swap (CDAB)" },
+    "DCBA": { "description": "Little-Endian (DCBA)" }
+  },
+  "DataTypeEnum": {
+    "Object": { "description": "Object" },
+    "String": { "description": "String" },
+    "Boolean": { "description": "Bool" },
+    "Byte": { "description": "Byte" },
+    "Int16": { "description": "Int16" },
+    "UInt16": { "description": "UInt16" },
+    "Int32": { "description": "Int32" },
+    "UInt32": { "description": "UInt32" },
+    "Int64": { "description": "Int64" },
+    "UInt64": { "description": "UInt64" },
+    "Float": { "description": "Float" },
+    "Double": { "description": "Double" },
+    "Decimal": { "description": "Decimal" }
+  }
+}

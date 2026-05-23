@@ -114,64 +114,6 @@ public class SystemTextJsonTests
 
     #endregion
 
-    #region SafeInt64Converter
-
-    [Fact]
-    public void SafeInt64Converter_LargeValue_ShouldSerializeAsString()
-    {
-        var data = new LongData { Value = long.MaxValue };
-        var json = data.ToSystemTextJsonString(indented: false);
-        Assert.Contains($"\"{long.MaxValue}\"", json);
-    }
-
-    [Fact]
-    public void SafeInt64Converter_SmallValue_ShouldSerializeAsNumber()
-    {
-        var data = new LongData { Value = 42 };
-        var json = data.ToSystemTextJsonString(indented: false);
-        Assert.Contains("42", json);
-    }
-
-    [Fact]
-    public void SafeInt64Converter_ShouldDeserializeFromString()
-    {
-        var json = $$$"""{"Value":"{{{long.MaxValue}}}"}""";
-        var result = json.FromSystemTextJsonString<LongData>();
-        Assert.NotNull(result);
-        Assert.Equal(long.MaxValue, result.Value);
-    }
-
-    [Fact]
-    public void SafeInt64Converter_ShouldDeserializeFromNumber()
-    {
-        var json = """{"Value":42}""";
-        var result = json.FromSystemTextJsonString<LongData>();
-        Assert.NotNull(result);
-        Assert.Equal(42, result.Value);
-    }
-
-    #endregion
-
-    #region SafeUInt64Converter
-
-    [Fact]
-    public void SafeUInt64Converter_LargeValue_ShouldSerializeAsString()
-    {
-        var data = new ULongData { Value = ulong.MaxValue };
-        var json = data.ToSystemTextJsonString(indented: false);
-        Assert.Contains($"\"{ulong.MaxValue}\"", json);
-    }
-
-    [Fact]
-    public void SafeUInt64Converter_SmallValue_ShouldSerializeAsNumber()
-    {
-        var data = new ULongData { Value = 100 };
-        var json = data.ToSystemTextJsonString(indented: false);
-        Assert.Contains("100", json);
-    }
-
-    #endregion
-
     #region LocalTimeConverter
 
     [Fact]

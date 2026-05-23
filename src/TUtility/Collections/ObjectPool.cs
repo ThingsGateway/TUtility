@@ -65,6 +65,7 @@ public class ObjectPool<T> where T : class
                 if (_free.Count > 0)
                 {
                     pi = _free.Pop();
+                    if (!OnGet(pi)) return null;
                 }
                 else
                 {

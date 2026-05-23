@@ -393,12 +393,12 @@ public static class ByteBlockHelper
     /// </summary>
     /// <param name="byteBlock">字节序列。</param>
     /// <returns>字节数组。</returns>
-    public static byte[] ToArrayPool(in this ReadOnlySequence<byte> byteBlock)
+    public static Memory<byte> ToArrayPool(in this ReadOnlySequence<byte> byteBlock)
     {
         var length = (int)byteBlock.Length;
         var bytes = arrayPool.Rent(length);
         byteBlock.Slice(0, length).CopyTo(bytes);
-        return bytes.AsMemory().Slice(0, (int)length).ToArray();
+        return bytes.AsMemory().Slice(0, (int)length);
     }
     private static ArrayPool<byte> arrayPool = ArrayPool<byte>.Shared;
 

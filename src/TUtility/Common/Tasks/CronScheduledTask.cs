@@ -93,9 +93,9 @@ public class CronScheduledTask : SafetyDestructionDisposableObject, IScheduledTa
         _timer?.Dispose();
         if (Check()) return;
         if (_taskAction != null)
-            _timer = new TimerX(TimerCallback, _state, _interval, $"{nameof(IScheduledTask)}") { Async = true, Reentrant = false };
+            _timer = new TimerX(TimerCallback, _state, _interval, nameof(IScheduledTask)) { Async = true, Reentrant = false };
         else if (_taskFunc != null || _valueTaskFunc != null)
-            _timer = new TimerX(TimerCallbackAsync, _state, _interval, $"{nameof(IScheduledTask)}") { Async = true, Reentrant = false };
+            _timer = new TimerX(TimerCallbackAsync, _state, _interval, nameof(IScheduledTask)) { Async = true, Reentrant = false };
     }
 
     private ValueTask TimerCallbackAsync(object? state)

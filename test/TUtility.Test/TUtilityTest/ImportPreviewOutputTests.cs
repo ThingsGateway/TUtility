@@ -37,16 +37,7 @@ public class ImportPreviewOutputTests
 
     #region ImportPreviewOutputBase
 
-    [Fact]
-    public void ImportPreviewOutputBase_DataCount_ShouldReflectResultsCount()
-    {
-        var output = new ImportPreviewOutputBase();
-        Assert.Equal(0, output.DataCount);
 
-        output.Results.Add(new ImportPreviewResult(1, true, ""));
-        output.Results.Add(new ImportPreviewResult(2, false, "Error"));
-        Assert.Equal(2, output.DataCount);
-    }
 
     [Fact]
     public void ImportPreviewOutputBase_HasError_ShouldBeSettable()

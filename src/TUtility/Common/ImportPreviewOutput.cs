@@ -20,7 +20,7 @@ public class ImportPreviewOutputBase
     /// <summary>
     /// 导入数据数量
     /// </summary>
-    public int DataCount { get => Results.Count; }
+    public int DataCount { get; set; }
 
     /// <summary>
     /// 是否有错误

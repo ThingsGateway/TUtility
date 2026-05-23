@@ -194,15 +194,17 @@ public static class SystemTextJsonExtension
 
             case JsonValueKind.Number:
                 {
-                    // 尽量保持整数
-                    if (element.TryGetInt32(out var i))
-                        return i;
+
 
                     if (element.TryGetInt64(out var l))
                         return l;
 
                     if (element.TryGetUInt64(out var ul))
                         return ul;
+
+                    // 尽量保持整数
+                    if (element.TryGetInt32(out var i))
+                        return i;
 
                     // 高精度
                     if (element.TryGetDecimal(out var dec))

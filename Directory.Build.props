@@ -26,7 +26,7 @@
 
 		</NoWarn>
 		<TouchSocketVersion>4.2.10</TouchSocketVersion>
-		<TUtilityVersion>2.0.28</TUtilityVersion>
+		<TUtilityVersion>2.0.29</TUtilityVersion>
 		<TUtilityGeneratorVersion>2.0.3</TUtilityGeneratorVersion>
 		<TUtilityAnalyzerVersion>2.0.3</TUtilityAnalyzerVersion>
 		<LangVersion>preview</LangVersion>

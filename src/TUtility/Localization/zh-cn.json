@@ -1,0 +1,23 @@
+{
+  "DataFormatEnum": {
+    "ABCD": { "description": "大端序 (ABCD)" },
+    "BADC": { "description": "大端字节交换 (BADC)" },
+    "CDAB": { "description": "小端字节交换 (CDAB)" },
+    "DCBA": { "description": "小端序 (DCBA)" }
+  },
+  "DataTypeEnum": {
+    "Object": { "description": "对象" },
+    "String": { "description": "字符串" },
+    "Boolean": { "description": "布尔" },
+    "Byte": { "description": "字节" },
+    "Int16": { "description": "短整型" },
+    "UInt16": { "description": "无符号短整型" },
+    "Int32": { "description": "整型" },
+    "UInt32": { "description": "无符号整型" },
+    "Int64": { "description": "长整型" },
+    "UInt64": { "description": "无符号长整型" },
+    "Float": { "description": "单精度浮点" },
+    "Double": { "description": "双精度浮点" },
+    "Decimal": { "description": "十进制" }
+  }
+}
