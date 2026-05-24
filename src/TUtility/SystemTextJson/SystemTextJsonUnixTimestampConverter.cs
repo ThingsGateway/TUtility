@@ -18,7 +18,7 @@ public sealed class SystemTextJsonUnixTimestampConverter : JsonConverter<DateTim
     public override DateTime Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         var timestamp = reader.GetInt64();
-        return DateTimeOffset.FromUnixTimeSeconds(timestamp).LocalDateTime;
+        return timestamp.ConvertToDateTime();
     }
 
     /// <summary>
