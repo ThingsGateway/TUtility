@@ -37,7 +37,7 @@ public static class QueueHelper
 
         T[] _memory = new T[ct];
         var count = item.DrainArray(_memory);
-        return _memory.AsMemory().Slice(count);
+        return _memory.AsMemory().Slice(0, count);
     }
     /// <summary>从队列里面获取指定个数元素</summary>
     /// <typeparam name="T"></typeparam>

@@ -381,7 +381,13 @@ public class SystemTextJsonService
 
         var buffer = new ByteBlock(1024);
 
-        using var writer = new Utf8JsonWriter(buffer);
+        using var writer = new Utf8JsonWriter(
+            buffer,
+            new JsonWriterOptions
+            {
+                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+                Indented = indented
+            });
 
         JsonSerializer.Serialize(writer, item, item?.GetType() ?? typeof(object), options);
         writer.Flush();
