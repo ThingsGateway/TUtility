@@ -606,6 +606,17 @@ public static class ArrayHelper
     /// <param name="span">只读内存。</param>
     /// <param name="groupSize">分组大小。</param>
     /// <returns>分块后的枚举。</returns>
+    public static IEnumerable<ReadOnlyMemory<T>> ChunkBetter<T>(this Memory<T> span, int groupSize)
+    {
+      return  ChunkBetter((ReadOnlyMemory<T> )span,groupSize);
+    }
+    /// <summary>
+    /// 将只读内存分块。
+    /// </summary>
+    /// <typeparam name="T">元素类型。</typeparam>
+    /// <param name="span">只读内存。</param>
+    /// <param name="groupSize">分组大小。</param>
+    /// <returns>分块后的枚举。</returns>
     public static IEnumerable<ReadOnlyMemory<T>> ChunkBetter<T>(this ReadOnlyMemory<T> span, int groupSize)
     {
         for (int i = 0; i < span.Length; i += groupSize)

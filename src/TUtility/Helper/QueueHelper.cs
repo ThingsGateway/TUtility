@@ -24,7 +24,21 @@ public static class QueueHelper
         item.DrainArray(_memory);
         return _memory;
     }
+    /// <summary>
+    /// 从队列中出队所有元素并转换为数组。
+    /// </summary>
+    /// <typeparam name="T">元素类型。</typeparam>
+    /// <param name="item">多生产者单消费者队列。</param>
+    /// <returns>出队的元素数组。</returns>
+    public static Memory<T> ToMemoryWithDequeue<T>(this UltraMpscQueue<T> item)
+    {
+        if (item?.IsEmpty != false) return Array.Empty<T>();
+        var ct = item.Count;
 
+        T[] _memory = new T[ct];
+        var count = item.DrainArray(_memory);
+        return _memory.AsMemory().Slice(count);
+    }
     /// <summary>从队列里面获取指定个数元素</summary>
     /// <typeparam name="T"></typeparam>
     /// <param name="collection">消费集合</param>

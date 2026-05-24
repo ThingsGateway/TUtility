@@ -177,6 +177,10 @@ public partial class MachineInfo
     [DisplayName("当前工作集")]
     public UInt64 WorkingSet { get; set; }
 
+    /// <summary>进程CPU占用率</summary>
+    [DisplayName("进程CPU占用率")]
+    public Double ProcessCpuRate { get; set; }
+
     #endregion
 
 
@@ -530,6 +534,23 @@ public partial class MachineInfo
 #if NET6_0_OR_GREATER
         var info = GC.GetGCMemoryInfo();
         var proc = Process.GetCurrentProcess();
+
+        var currentCpuTime = proc.TotalProcessorTime;
+        var currentTime = Runtime.TickCount64;
+
+        if (_lastProcessCpuTime != TimeSpan.Zero && _lastProcessCheckTime > 0)
+        {
+            var cpuElapsed = (currentCpuTime - _lastProcessCpuTime).TotalMilliseconds;
+            var timeElapsed = currentTime - _lastProcessCheckTime;
+
+            if (timeElapsed > 0)
+            {
+                ProcessCpuRate = Math.Round(cpuElapsed / timeElapsed / Environment.ProcessorCount, 4);
+            }
+        }
+
+        _lastProcessCpuTime = currentCpuTime;
+        _lastProcessCheckTime = currentTime;
 
         // GC 信息（单位：MB）
         HighMemoryLoadThreshold = (ulong)(info.HighMemoryLoadThresholdBytes / 1024 / 1024);
@@ -1188,6 +1209,9 @@ public partial class MachineInfo
     }
 
     private SystemTime? _systemTime;
+
+    private TimeSpan _lastProcessCpuTime;
+    private Int64 _lastProcessCheckTime;
 
     #endregion
 }
