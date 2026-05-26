@@ -57,7 +57,7 @@ public static class ConfigurationBuilderExtensions
     /// <param name="jsonConfigDirName">json额外配置目录。</param>
     public static IHostBuilder AddJsonConfig(this IHostBuilder builder, string jsonConfigDirName = "ConfigurationScanDirectories")
     {
-        builder.ConfigureAppConfiguration((context, build) =>
+        builder.ConfigureAppConfiguration((context, configBuilder) =>
         {
             App.HostingEnvironment = context.HostingEnvironment;
 
@@ -68,12 +68,12 @@ public static class ConfigurationBuilderExtensions
             var dirs = configuration
                 .GetSection(jsonConfigDirName)
                 .GetChildren()
-                .Select(x => x.Value!).OrderBy(u => Path.GetFileName(u).Length)
+                .Select(child => child.Value!).OrderBy(dir => Path.GetFileName(dir).Length)
                 .ToArray();
 
             if (dirs != null)
             {
-                build.AddJsonDirectories(App.HostingEnvironment.EnvironmentName, dirs);
+                configBuilder.AddJsonDirectories(App.HostingEnvironment.EnvironmentName, dirs);
             }
         });
         return builder;

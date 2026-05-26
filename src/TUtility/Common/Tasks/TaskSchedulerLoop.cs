@@ -5,7 +5,7 @@ namespace TUtility;
 /// </summary>
 public class TaskSchedulerLoop
 {
-    private readonly List<IScheduledTask> Tasks;
+    private readonly List<IScheduledTask> _tasks;
 
     /// <summary>
     /// 初始化任务调度循环。
@@ -13,7 +13,7 @@ public class TaskSchedulerLoop
     /// <param name="tasks">调度任务列表。</param>
     public TaskSchedulerLoop(List<IScheduledTask> tasks)
     {
-        Tasks = tasks;
+        _tasks = tasks;
     }
     /// <summary>
     /// 获取任务数量。
@@ -21,7 +21,7 @@ public class TaskSchedulerLoop
     /// <returns>任务数量。</returns>
     public int Count()
     {
-        return Tasks.Count;
+        return _tasks.Count;
     }
 
     /// <summary>
@@ -29,19 +29,19 @@ public class TaskSchedulerLoop
     /// </summary>
     public void Start()
     {
-        foreach (var task in Tasks)
+        foreach (var task in _tasks)
         {
             task.Start();
         }
     }
     /// <summary>是否已停止</summary>
-    public bool Stoped => Tasks.All(a => !a.Enable);
+    public bool Stopped => _tasks.All(task => !task.Enable);
     /// <summary>
     /// 停止所有任务。
     /// </summary>
     public void Stop()
     {
-        foreach (var task in Tasks)
+        foreach (var task in _tasks)
         {
             task.Stop();
         }
@@ -53,7 +53,7 @@ public class TaskSchedulerLoop
     /// <param name="task">调度任务。</param>
     public void Add(IScheduledTask task)
     {
-        Tasks.Add(task);
+        _tasks.Add(task);
     }
     /// <summary>
     /// 移除任务。
@@ -61,6 +61,6 @@ public class TaskSchedulerLoop
     /// <param name="task">调度任务。</param>
     public void Remove(IScheduledTask task)
     {
-        Tasks.Remove(task);
+        _tasks.Remove(task);
     }
 }

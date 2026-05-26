@@ -36,7 +36,7 @@ public class TUtilityStartup : AppStartup
     /// 注册以下选项配置：
     /// <list type="bullet">
     ///   <item><description><see cref="LoggerOptions"/>：日志配置选项</description></item>
-    ///   <item><description><see cref="JWTOptions"/>：JWT 认证配置选项</description></item>
+    ///   <item><description><see cref="JwtOptions"/>：JWT 认证配置选项</description></item>
     ///   <item><description><see cref="IdGeneratorOptions"/>：雪花 ID 生成器配置选项</description></item>
     /// </list>
     /// </para>
@@ -48,8 +48,8 @@ public class TUtilityStartup : AppStartup
    .BindConfiguration("LoggerOptions")
    .ValidateOnStart();
 
-        services.AddOptions<JWTOptions>()
-.BindConfiguration("JWTOptions")
+        services.AddOptions<JwtOptions>()
+.BindConfiguration("JwtOptions")
 .ValidateOnStart();
 
         services.AddOptions<IdGeneratorOptions>()

@@ -51,7 +51,7 @@ public sealed class WaitLock : IDisposable
     /// <summary>当前计数</summary>
     public int CurrentCount => _waiterLock.CurrentCount;
     /// <summary>是否正在等待</summary>
-    public bool Waitting => _waiterLock.CurrentCount < MaxCount;
+    public bool Waiting => _waiterLock.CurrentCount < MaxCount;
 
     /// <summary>
     /// 离开锁
@@ -59,7 +59,7 @@ public sealed class WaitLock : IDisposable
     public void Release()
     {
         if (DisposedValue) return;
-        //if (Waitting)
+        //if (Waiting)
         {
             try
             {

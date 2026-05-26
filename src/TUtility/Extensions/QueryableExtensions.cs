@@ -26,30 +26,30 @@ public static class QueryableExtensions
     public static PagedList<T2> ToPagedList<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T, T2>(this IEnumerable<T> list, BasePageInput basePageInput, Func<T, T2> selector, int? count = null)
     {
 
-        int _PageIndex = basePageInput.Current;
-        int _PageSize = basePageInput.Size;
-#pragma warning disable CA1851 // “IEnumerable”集合可能的多个枚举
+        int pageIndex = basePageInput.Current;
+        int pageSize = basePageInput.Size;
+#pragma warning disable CA1851 // "IEnumerable"集合可能的多个枚举
         var num = count ?? (list is ICollection<T> values ? values.Count : list.Count());
-        if (_PageSize <= 0) _PageSize = num;
-        var pageConut = (double)num / _PageSize;
-        int PageConut = (int)Math.Ceiling(pageConut);
+        if (pageSize <= 0) pageSize = num;
+        var pageCount = (double)num / pageSize;
+        int pageCountResult = (int)Math.Ceiling(pageCount);
 
         var result = list.Sort(basePageInput.SortField);
-#pragma warning restore CA1851 // “IEnumerable”集合可能的多个枚举
-        if (PageConut >= _PageIndex)
+#pragma warning restore CA1851 // "IEnumerable"集合可能的多个枚举
+        if (pageCountResult >= pageIndex)
         {
-            result = result.Skip((_PageIndex - 1) * _PageSize).Take(_PageSize);
+            result = result.Skip((pageIndex - 1) * pageSize).Take(pageSize);
         }
         var records = selector == null ? result.Cast<T2>().ToList() : result.Select(selector).ToList();
         return new PagedList<T2>
         {
-            Current = _PageIndex,
-            Size = _PageSize,
+            Current = pageIndex,
+            Size = pageSize,
             Records = records,
             Total = num,
-            Pages = PageConut,
-            HasNextPages = _PageIndex < PageConut,
-            HasPrevPages = _PageIndex - 1 > 0
+            Pages = pageCountResult,
+            HasNextPages = pageIndex < pageCountResult,
+            HasPrevPages = pageIndex - 1 > 0
         };
     }
 
@@ -64,30 +64,30 @@ public static class QueryableExtensions
     public static PagedList<T> ToPagedList<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(this IEnumerable<T> list, BasePageInput basePageInput, int? count = null)
     {
 
-        int _PageIndex = basePageInput.Current;
-        int _PageSize = basePageInput.Size;
-#pragma warning disable CA1851 // “IEnumerable”集合可能的多个枚举
+        int pageIndex = basePageInput.Current;
+        int pageSize = basePageInput.Size;
+#pragma warning disable CA1851 // "IEnumerable"集合可能的多个枚举
         var num = count ?? (list is ICollection<T> values ? values.Count : list.Count());
-        if (_PageSize <= 0) _PageSize = num;
-        var pageConut = (double)num / _PageSize;
-        int PageConut = (int)Math.Ceiling(pageConut);
+        if (pageSize <= 0) pageSize = num;
+        var pageCount = (double)num / pageSize;
+        int pageCountResult = (int)Math.Ceiling(pageCount);
 
         var result = list.Sort(basePageInput.SortField);
-#pragma warning restore CA1851 // “IEnumerable”集合可能的多个枚举
-        if (PageConut >= _PageIndex)
+#pragma warning restore CA1851 // "IEnumerable"集合可能的多个枚举
+        if (pageCountResult >= pageIndex)
         {
-            result = result.Skip((_PageIndex - 1) * _PageSize).Take(_PageSize);
+            result = result.Skip((pageIndex - 1) * pageSize).Take(pageSize);
         }
         var records = result.ToList();
         return new PagedList<T>
         {
-            Current = _PageIndex,
-            Size = _PageSize,
+            Current = pageIndex,
+            Size = pageSize,
             Records = records,
             Total = num,
-            Pages = PageConut,
-            HasNextPages = _PageIndex < PageConut,
-            HasPrevPages = _PageIndex - 1 > 0
+            Pages = pageCountResult,
+            HasNextPages = pageIndex < pageCountResult,
+            HasPrevPages = pageIndex - 1 > 0
         };
     }
 }

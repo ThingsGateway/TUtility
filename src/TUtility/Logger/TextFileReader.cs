@@ -84,7 +84,7 @@ public static class TextFileReader
         if (files == null || files.Length == 0)
         {
             result.OperCode = 999;
-            result.ErrorMessage = "Canot found files";
+            result.ErrorMessage = "Cannot find files";
             return result;
         }
 

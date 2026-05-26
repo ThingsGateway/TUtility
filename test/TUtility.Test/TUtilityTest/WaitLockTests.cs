@@ -13,7 +13,7 @@ public class WaitLockTests
         Assert.Equal(1, wl.MaxCount);
         Assert.Equal(1, wl.CurrentCount);
         Assert.False(wl.Waited);
-        Assert.False(wl.Waitting);
+        Assert.False(wl.Waiting);
     }
 
     [Fact]
@@ -116,15 +116,15 @@ public class WaitLockTests
 
     #endregion
 
-    #region Waitting Property
+    #region Waiting Property
 
     [Fact]
     public void Waitting_WhenPartiallyUsed_ShouldBeTrue()
     {
         using var wl = new WaitLock("TestLock", 2);
-        Assert.False(wl.Waitting);
+        Assert.False(wl.Waiting);
         wl.Wait(TestContext.Current.CancellationToken);
-        Assert.True(wl.Waitting);
+        Assert.True(wl.Waiting);
         wl.Release();
     }
 

@@ -22,11 +22,11 @@ public static class RSAHelper
     {
         var rsa = new RSACryptoServiceProvider(keySize);
 
-        var ss = new String[2];
-        ss[0] = rsa.ToXmlString(true);
-        ss[1] = rsa.ToXmlString(false);
+        var keys = new String[2];
+        keys[0] = rsa.ToXmlString(true);
+        keys[1] = rsa.ToXmlString(false);
 
-        return ss;
+        return keys;
     }
 
     /// <summary>产生非对称密钥对</summary>
@@ -40,11 +40,11 @@ public static class RSAHelper
     {
         var rsa = new RSACryptoServiceProvider(keySize);
 
-        var ss = new String[2];
-        ss[0] = WriteParameters(rsa.ExportParameters(true));
-        ss[1] = WriteParameters(rsa.ExportParameters(false));
+        var keys = new String[2];
+        keys[0] = WriteParameters(rsa.ExportParameters(true));
+        keys[1] = WriteParameters(rsa.ExportParameters(false));
 
-        return ss;
+        return keys;
     }
 
     /// <summary>RSA参数转为Base64密钥</summary>
@@ -128,13 +128,13 @@ public static class RSAHelper
     /// </remarks>
     /// <param name="data">数据明文</param>
     /// <param name="pubKey">公钥</param>
-    /// <param name="fOAEP">如果为 true，则使用 OAEP 填充（仅可用于运行 Windows XP 及更高版本的计算机）执行直接 System.Security.Cryptography.RSA加密；否则，如果为 false，则使用 PKCS#1 v1.5 填充。</param>
+    /// <param name="useOaep">如果为 true，则使用 OAEP 填充（仅可用于运行 Windows XP 及更高版本的计算机）执行直接 System.Security.Cryptography.RSA加密；否则，如果为 false，则使用 PKCS#1 v1.5 填充。</param>
     /// <returns></returns>
-    public static Byte[] Encrypt(Byte[] data, String pubKey, Boolean fOAEP = true)
+    public static Byte[] Encrypt(Byte[] data, String pubKey, Boolean useOaep = true)
     {
         var rsa = Create(pubKey);
 
-        return rsa.Encrypt(data, fOAEP);
+        return rsa.Encrypt(data, useOaep);
     }
 
     /// <summary>RSA私钥解密。仅用于加密少量数据</summary>
@@ -144,13 +144,13 @@ public static class RSAHelper
     /// </remarks>
     /// <param name="data">数据密文</param>
     /// <param name="priKey">私钥</param>
-    /// <param name="fOAEP">如果为 true，则使用 OAEP 填充（仅可用于运行 Microsoft Windows XP 及更高版本的计算机）执行直接 System.Security.Cryptography.RSA解密；否则，如果为 false 则使用 PKCS#1 v1.5 填充。</param>
+    /// <param name="useOaep">如果为 true，则使用 OAEP 填充（仅可用于运行 Microsoft Windows XP 及更高版本的计算机）执行直接 System.Security.Cryptography.RSA解密；否则，如果为 false 则使用 PKCS#1 v1.5 填充。</param>
     /// <returns></returns>
-    public static Byte[] Decrypt(Byte[] data, String priKey, Boolean fOAEP = true)
+    public static Byte[] Decrypt(Byte[] data, String priKey, Boolean useOaep = true)
     {
         var rsa = Create(priKey);
 
-        return rsa.Decrypt(data, fOAEP);
+        return rsa.Decrypt(data, useOaep);
     }
     #endregion
 
@@ -168,13 +168,13 @@ public static class RSAHelper
 
     /// <summary>RS256</summary>
     /// <param name="data"></param>
-    /// <param name="pukKey"></param>
-    /// <param name="rgbSignature"></param>
+    /// <param name="pubKey"></param>
+    /// <param name="signature"></param>
     /// <returns></returns>
-    public static Boolean VerifySha256(this Byte[] data, String pukKey, Byte[] rgbSignature)
+    public static Boolean VerifySha256(this Byte[] data, String pubKey, Byte[] signature)
     {
-        var rsa = Create(pukKey);
-        return rsa.VerifyData(data, rgbSignature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var rsa = Create(pubKey);
+        return rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
     }
 
     /// <summary>RS384</summary>
@@ -189,13 +189,13 @@ public static class RSAHelper
 
     /// <summary>RS384</summary>
     /// <param name="data"></param>
-    /// <param name="pukKey"></param>
-    /// <param name="rgbSignature"></param>
+    /// <param name="pubKey"></param>
+    /// <param name="signature"></param>
     /// <returns></returns>
-    public static Boolean VerifySha384(this Byte[] data, String pukKey, Byte[] rgbSignature)
+    public static Boolean VerifySha384(this Byte[] data, String pubKey, Byte[] signature)
     {
-        var rsa = Create(pukKey);
-        return rsa.VerifyData(data, rgbSignature, HashAlgorithmName.SHA384, RSASignaturePadding.Pkcs1);
+        var rsa = Create(pubKey);
+        return rsa.VerifyData(data, signature, HashAlgorithmName.SHA384, RSASignaturePadding.Pkcs1);
     }
 
     /// <summary>RS512</summary>
@@ -210,13 +210,13 @@ public static class RSAHelper
 
     /// <summary>RS512</summary>
     /// <param name="data"></param>
-    /// <param name="pukKey"></param>
-    /// <param name="rgbSignature"></param>
+    /// <param name="pubKey"></param>
+    /// <param name="signature"></param>
     /// <returns></returns>
-    public static Boolean VerifySha512(this Byte[] data, String pukKey, Byte[] rgbSignature)
+    public static Boolean VerifySha512(this Byte[] data, String pubKey, Byte[] signature)
     {
-        var rsa = Create(pukKey);
-        return rsa.VerifyData(data, rgbSignature, HashAlgorithmName.SHA512, RSASignaturePadding.Pkcs1);
+        var rsa = Create(pubKey);
+        return rsa.VerifyData(data, signature, HashAlgorithmName.SHA512, RSASignaturePadding.Pkcs1);
     }
     #endregion
 

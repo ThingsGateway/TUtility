@@ -608,7 +608,7 @@ public static class ArrayHelper
     /// <returns>分块后的枚举。</returns>
     public static IEnumerable<ReadOnlyMemory<T>> ChunkBetter<T>(this Memory<T> span, int groupSize)
     {
-      return  ChunkBetter((ReadOnlyMemory<T> )span,groupSize);
+        return ChunkBetter((ReadOnlyMemory<T>)span, groupSize);
     }
     /// <summary>
     /// 将只读内存分块。

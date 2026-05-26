@@ -1,4 +1,4 @@
-﻿// ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
 // 此代码版权声明为全文件覆盖，如有原作者特别声明，会在下方手动补充
 // 此代码版权（除特别声明外的代码）归作者本人Diego所有
 // 源代码使用协议遵循本仓库的开源协议及附加协议
@@ -28,8 +28,8 @@ public static class ServiceCollectionHostedServiceExtensions
     {
 
         services.AddSingleton<THostedService>();
-        services.AddHostedService<THostedService>(a => a.GetService<THostedService>());
-        services.AddSingleton<TService>(a => a.GetService<THostedService>());
+        services.AddHostedService<THostedService>(provider => provider.GetService<THostedService>());
+        services.AddSingleton<TService>(provider => provider.GetService<THostedService>());
 
         return services;
     }

@@ -204,33 +204,33 @@ public static class ByteBlockHelper
     /// <param name="byteBlock">字节块。</param>
     /// <param name="offset">偏移量。</param>
     /// <param name="length">长度。</param>
-    /// <param name="splite">分隔符。</param>
+    /// <param name="split">分隔符。</param>
     /// <returns>十六进制字符串。</returns>
-    public static string ToHexString<TByteBlock>(this TByteBlock byteBlock, long offset, long length, char splite = default) where TByteBlock : IBytesReader
+    public static string ToHexString<TByteBlock>(this TByteBlock byteBlock, long offset, long length, char split = default) where TByteBlock : IBytesReader
     {
-        return byteBlock.TotalSequence.Slice(offset, length).ToHexString(splite);
+        return byteBlock.TotalSequence.Slice(offset, length).ToHexString(split);
     }
     /// <summary>
     /// 将只读字节序列转换为十六进制字符串。
     /// </summary>
     /// <param name="byteBlock">字节序列。</param>
-    /// <param name="splite">分隔符。</param>
+    /// <param name="split">分隔符。</param>
     /// <returns>十六进制字符串。</returns>
-    public static string ToHexString(this ReadOnlySequence<byte> byteBlock, char splite = default)
+    public static string ToHexString(this ReadOnlySequence<byte> byteBlock, char split = default)
     {
-        return ArrayHelper.ToHexString(byteBlock, splite);
+        return ArrayHelper.ToHexString(byteBlock, split);
     }
 
     /// <inheritdoc/>
-    public static string ToHexString<TByteBlock>(this TByteBlock byteBlock, long offset, char splite = default) where TByteBlock : IBytesReader
+    public static string ToHexString<TByteBlock>(this TByteBlock byteBlock, long offset, char split = default) where TByteBlock : IBytesReader
     {
-        return ToHexString(byteBlock, offset, byteBlock.BytesRead + byteBlock.BytesRemaining - offset, splite);
+        return ToHexString(byteBlock, offset, byteBlock.BytesRead + byteBlock.BytesRemaining - offset, split);
 
     }
     /// <inheritdoc/>
-    public static string ToHexString<TByteBlock>(this TByteBlock byteBlock, char splite = default) where TByteBlock : IBytesReader
+    public static string ToHexString<TByteBlock>(this TByteBlock byteBlock, char split = default) where TByteBlock : IBytesReader
     {
-        return byteBlock.TotalSequence.ToHexString(splite);
+        return byteBlock.TotalSequence.ToHexString(split);
 
     }
 

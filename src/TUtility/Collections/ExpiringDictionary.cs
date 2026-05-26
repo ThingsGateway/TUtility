@@ -242,9 +242,9 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     /// <returns>如果移除成功，则为 true；否则为 false。</returns>
     public bool TryRemove(TKey key)
     {
-        var resut = _dict.TryRemove(key, out var data);
+        var result = _dict.TryRemove(key, out var data);
         data?.Value.TryDispose();
-        return resut;
+        return result;
     }
 
     /// <summary>

@@ -20,16 +20,16 @@ namespace TUtility;
 
 /// <summary>Jwt编码委托</summary>
 /// <param name="data"></param>
-/// <param name="secrect"></param>
+/// <param name="secret"></param>
 /// <returns></returns>
-public delegate Byte[] JwtEncodeDelegate(Byte[] data, String secrect);
+public delegate Byte[] JwtEncodeDelegate(Byte[] data, String secret);
 
 /// <summary>Jwt解码委托</summary>
 /// <param name="data"></param>
-/// <param name="secrect"></param>
+/// <param name="secret"></param>
 /// <param name="signature"></param>
 /// <returns></returns>
-public delegate Boolean JwtDecodeDelegate(Byte[] data, String secrect, Byte[] signature);
+public delegate Boolean JwtDecodeDelegate(Byte[] data, String secret, Byte[] signature);
 
 /// <summary>JSON Web Token</summary>
 /// <remarks>

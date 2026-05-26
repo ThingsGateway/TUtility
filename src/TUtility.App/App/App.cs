@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using System.Reflection;
@@ -93,23 +93,23 @@ namespace TUtility
         }
 
         #region 退出事件
-        private static readonly List<Action> _events2 = [];
-        private static Int32 _exited;
+        private static readonly List<Action> _exitCallbacks = [];
+        private static int _exited;
 
         /// <summary>注册应用退出事件。仅执行一次</summary>
         /// <param name="onExit">回调函数</param>
-        public static void RegisterExit(Action onExit) => _events2.Add(onExit);
+        public static void RegisterExit(Action onExit) => _exitCallbacks.Add(onExit);
 
         private static void OnExit()
         {
             // 只执行一次
             if (Interlocked.Increment(ref _exited) > 1) return;
 
-            foreach (var item in _events2)
+            foreach (var exitCallback in _exitCallbacks)
             {
                 try
                 {
-                    item();
+                    exitCallback();
                 }
                 catch (Exception ex)
                 {
@@ -126,7 +126,7 @@ namespace TUtility
         /// </summary>
         public static IServiceProvider RootServices { get; private set; }
 
-        private static IHostApplicationLifetime hostApplicationLifetime;
+        private static IHostApplicationLifetime _hostApplicationLifetime;
         /// <summary>
         /// 获取应用生命周期管理服务。
         /// </summary>
@@ -134,11 +134,11 @@ namespace TUtility
         {
             get
             {
-                if ((hostApplicationLifetime == null))
+                if ((_hostApplicationLifetime == null))
                 {
-                    hostApplicationLifetime = RootServices.GetRequiredService<IHostApplicationLifetime>();
+                    _hostApplicationLifetime = RootServices.GetRequiredService<IHostApplicationLifetime>();
                 }
-                return hostApplicationLifetime;
+                return _hostApplicationLifetime;
             }
         }
         private static IEnumerable<Assembly> CurrentAssemblies
@@ -147,8 +147,8 @@ namespace TUtility
             {
                 while (true)
                 {
-                    foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-                        yield return asm;
+                    foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+                        yield return assembly;
                     yield break; // 确保一次遍历结束
                 }
             }
@@ -179,11 +179,11 @@ namespace TUtility
 
             // 通过 AppDomain.CurrentDomain 扫描，默认为延迟加载，正常只能扫描到 此程序集 和 入口程序集（启动层）
             var scanAssemblies = CurrentAssemblies
-                                     .Where(ass =>
+                                     .Where(assembly =>
                                              // 排除 System，Microsoft，netstandard 开头的程序集
-                                             !ass.FullName.StartsWith(nameof(System))
-                                             && !ass.FullName.StartsWith(nameof(Microsoft))
-                                             && !ass.FullName.StartsWith("netstandard"))
+                                             !assembly.FullName.StartsWith(nameof(System))
+                                             && !assembly.FullName.StartsWith(nameof(Microsoft))
+                                             && !assembly.FullName.StartsWith("netstandard"))
                                      .Concat(fixedSingleFileAssemblies)
                                      .Distinct();
 
