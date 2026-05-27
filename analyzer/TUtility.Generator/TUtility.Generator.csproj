@@ -9,7 +9,7 @@
 		<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
 		<IncludeBuildOutput>false</IncludeBuildOutput>
 		<!-- 避免 DLL 被打包到 lib/ -->
-		<Version>$(TUtilityGeneratorVersion)</Version>
+		<Version>$(TUtilityAnalyzerVersion)</Version>
 		<PackageDescription>TUtility.Generator 是 TUtility 的源生成器组件，提供模块化启动系统的编译时代码生成功能，实现零反射的自动服务注册和初始化。</PackageDescription>
 	</PropertyGroup>
 
