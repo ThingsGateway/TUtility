@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Serialization;
 using TouchSocket.Core;
 
 namespace TUtility.Log;
@@ -17,6 +18,19 @@ public class ConsoleLog : Logger
     private ConsoleLog()
     {
         _Timer = new TimerX(DoWrite, null, 0_000, 500) { Async = true };
+    }
+
+    /// <summary>控制台日志等级。优先使用ConsoleLogLevel，为空时回退到全局LogLevel</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<LogLevel>))]
+    public override LogLevel LogLevel
+    {
+        get
+        {
+            var consoleLevel = LoggerOptions.Current.ConsoleLogLevel;
+            if (consoleLevel != null) return consoleLevel.Value;
+            return base.LogLevel;
+        }
+        set { base.LogLevel = value; }
     }
 
     /// <summary>
