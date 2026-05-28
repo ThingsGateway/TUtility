@@ -9,7 +9,21 @@ namespace TUtility.Extension;
 /// </summary>
 public static class ArrayHelper
 {
+    /// <summary>
+    /// 从 ReadOnlyMemory 获取 ArraySegment，如果无法获取则返回一个新的数组段，包含 ReadOnlyMemory 的内容。
+    /// </summary>
+    /// <typeparam name="T"></typeparam>
+    /// <param name="memory"></param>
+    /// <returns></returns>
+    public static ArraySegment<T> GetArray<T>(this ReadOnlyMemory<T> memory)
+    {
+        if (!MemoryMarshal.TryGetArray(memory, out var segment))
+        {
+            return new ArraySegment<T>(memory.ToArray());
+        }
 
+        return segment;
+    }
     /// <summary>集合转为数组，加锁确保安全</summary>
     /// <typeparam name="T"></typeparam>
     /// <param name="collection"></param>
