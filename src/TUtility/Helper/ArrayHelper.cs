@@ -10,6 +10,16 @@ namespace TUtility.Extension;
 public static class ArrayHelper
 {
     /// <summary>
+    /// 从 Memory 获取 ArraySegment，如果无法获取则返回一个新的数组段，包含 Memory 的内容。
+    /// </summary>
+    /// <typeparam name="T"></typeparam>
+    /// <param name="memory"></param>
+    /// <returns></returns>
+    public static ArraySegment<T> GetArray<T>(this Memory<T> memory)
+    {
+        return GetArray((ReadOnlyMemory<T>)memory);
+    }
+    /// <summary>
     /// 从 ReadOnlyMemory 获取 ArraySegment，如果无法获取则返回一个新的数组段，包含 ReadOnlyMemory 的内容。
     /// </summary>
     /// <typeparam name="T"></typeparam>
