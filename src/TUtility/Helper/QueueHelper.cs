@@ -14,14 +14,16 @@ public static class QueueHelper
     /// </summary>
     /// <typeparam name="T">元素类型。</typeparam>
     /// <param name="item">多生产者单消费者队列。</param>
+    /// <param name="count">数量</param>
     /// <returns>出队的元素数组。</returns>
-    public static T[] ToArrayWithDequeue<T>(this UltraMpscQueue<T> item)
+    public static T[] ToArrayWithDequeue<T>(this UltraMpscQueue<T> item, out int count)
     {
+        count = 0;
         if (item?.IsEmpty != false) return Array.Empty<T>();
         var ct = item.Count;
 
         T[] _memory = new T[ct];
-        item.DrainArray(_memory);
+        count = item.DrainArray(_memory);
         return _memory;
     }
     /// <summary>
