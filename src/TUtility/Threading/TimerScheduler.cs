@@ -274,14 +274,14 @@ public class TimerScheduler : IDisposable
                     if (_disposing) break;
                     if (timer.IsAsyncTask)
                     {
-                        if (timer.Task != null)
-                        {
-                            if (!timer.Task.IsCompleted)
-                            {
-                                XTrace.Write($"Task {timer} exception, task not completed but flag has been reset", LogLevel.Info);
-                                //timer.Task.GetAwaiter().GetResult();
-                            }
-                        }
+                        //if (timer.Task != null)
+                        //{
+                        //    if (!timer.Task.IsCompleted)
+                        //    {
+                        //        XTrace.Write($"Task {timer} exception, task not completed but flag has been reset", LogLevel.Info);
+                        //        //timer.Task.GetAwaiter().GetResult();
+                        //    }
+                        //}
                         ExecuteAsync(timer);
                     }
                     else if (!timer.Async)
