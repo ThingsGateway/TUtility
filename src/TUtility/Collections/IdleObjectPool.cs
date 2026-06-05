@@ -239,7 +239,7 @@ public abstract class IdleObjectPool<T> : SafetyDestructionDisposableObject, IPo
     #endregion
 
     /// <summary>锁对象</summary>
-    protected Lock lockThis = new();
+    protected object lockThis = new();
 
     #region 定期清理
     private TimerX? _timer;

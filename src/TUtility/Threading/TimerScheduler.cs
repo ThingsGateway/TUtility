@@ -153,7 +153,7 @@ public class TimerScheduler : IDisposable
     /// <summary>
     /// 锁对象
     /// </summary>
-    protected Lock lockThis = new();
+    protected object lockThis = new();
 
     /// <summary>把定时器加入队列</summary>
     /// <param name="timer"></param>
@@ -274,14 +274,6 @@ public class TimerScheduler : IDisposable
                     if (_disposing) break;
                     if (timer.IsAsyncTask)
                     {
-                        //if (timer.Task != null)
-                        //{
-                        //    if (!timer.Task.IsCompleted)
-                        //    {
-                        //        XTrace.Write($"Task {timer} exception, task not completed but flag has been reset", LogLevel.Info);
-                        //        //timer.Task.GetAwaiter().GetResult();
-                        //    }
-                        //}
                         ExecuteAsync(timer);
                     }
                     else if (!timer.Async)
@@ -369,66 +361,61 @@ public class TimerScheduler : IDisposable
             scheduler.OnExecuted(timer, (Int32)ms);
         }
     }
-
-    /// <summary>处理每一个定时器</summary>
+    /// <summary>处理每一个异步定时器</summary>
     /// <param name="timer"></param>
     private static void ExecuteAsync(TimerX timer)
     {
-#pragma warning disable CA2008 // 不要在未传递 TaskScheduler 的情况下创建任务
-        timer.Task = Task.Factory.StartNew(static (state) => ExecuteAsync((TimerX)state!), timer);
-#pragma warning restore CA2008 // 不要在未传递 TaskScheduler 的情况下创建任务
-        static async PooledTask ExecuteAsync(TimerX timer)
+        // 投递到线程池执行，防止用户 delegate 中第一个 await 之前的同步代码阻塞 Process 调度线程。
+        // 相比原来的 Task.Factory.StartNew + async lambda：
+        // - 消除 Task<TTask> 双层包装和 AsyncStateMachineBox 分配
+        // - ExecuteAsyncCore 返回 FireAndForget，StateMachineBox 池化回收，无 PooledState 泄漏
+        // 代价：每次投递分配一个 QueueUserWorkItemCallbackDefaultContext<Object>（~40B，远小于原来的 ~184B）
+        ThreadPool.UnsafeQueueUserWorkItem(static state => _ = ExecuteAsyncCore((TimerX)state!), timer);
+    }
+
+    private static async FireAndForget ExecuteAsyncCore(TimerX timer)
+    {
+        var scheduler = timer.Scheduler;
+        timer.hasSetNext = false;
+
+        var sw = ValueStopwatch.StartNew();
+        try
         {
-            var scheduler = timer.Scheduler;
-            timer.hasSetNext = false;
-
-            var sw = ValueStopwatch.StartNew();
-            try
+            // 弱引用判断
+            var target = timer.Target?.Target;
+            if (target == null && timer.ValueTaskDelegate?.Method.IsStatic != true && timer.TaskDelegate?.Method.IsStatic != true)
             {
-                // 弱引用判断
-                var target = timer.Target?.Target;
-                if (target == null && timer.ValueTaskDelegate?.Method.IsStatic != true && timer.TaskDelegate?.Method.IsStatic != true)
-                {
-                    scheduler.Remove(timer);
-#pragma warning disable CA1849 // 当在异步方法中时，调用异步方法
-                    timer.Dispose();
-#pragma warning restore CA1849 // 当在异步方法中时，调用异步方法
-                    return;
-                }
-
-
-
-                if (timer.IsValueTask)
-                {
-
-                    var task = timer.ValueTaskDelegate!(timer.State);
-                    if (!task.IsCompleted)
-                        await task.ConfigureAwait(false);
-                }
-                else
-                {
-
-
-                    var task = timer.TaskDelegate!(timer.State);
-                    if (!task.IsCompleted)
-                        await task.ConfigureAwait(false);
-                }
-
+                scheduler.Remove(timer);
+#pragma warning disable CA1849 // Dispose 为轻量操作，不会阻塞
+                timer.Dispose();
+#pragma warning restore CA1849
+                return;
             }
-            catch (ThreadAbortException) { throw; }
-            catch (ThreadInterruptedException) { throw; }
-            // 如果用户代码没有拦截错误，则这里拦截，避免出错了都不知道怎么回事
-            catch (Exception ex)
+
+            if (timer.IsValueTask)
             {
-                XTrace.WriteException(ex);
+                var task = timer.ValueTaskDelegate!(timer.State);
+                if (!task.IsCompleted)
+                    await task.ConfigureAwait(false);
             }
-            finally
+            else
             {
-                var ms = sw.GetElapsedTime().TotalMilliseconds;
-
-                scheduler.OnExecuted(timer, (Int32)ms);
-
+                var task = timer.TaskDelegate!(timer.State);
+                if (!task.IsCompleted)
+                    await task.ConfigureAwait(false);
             }
+        }
+        catch (ThreadAbortException) { throw; }
+        catch (ThreadInterruptedException) { throw; }
+        // 如果用户代码没有拦截错误，则这里拦截，避免出错了都不知道怎么回事
+        catch (Exception ex)
+        {
+            XTrace.WriteException(ex);
+        }
+        finally
+        {
+            var ms = sw.GetElapsedTime().TotalMilliseconds;
+            scheduler.OnExecuted(timer, (Int32)ms);
         }
     }
     private void OnExecuted(TimerX timer, Int32 ms)

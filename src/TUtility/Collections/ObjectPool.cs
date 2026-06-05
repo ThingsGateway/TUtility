@@ -131,5 +131,5 @@ public class ObjectPool<T> where T : class
     #endregion
 
     /// <summary>锁对象</summary>
-    protected Lock lockThis = new();
+    protected object lockThis = new();
 }

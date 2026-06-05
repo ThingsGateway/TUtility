@@ -25,7 +25,7 @@ public class MemoryCache : SafetyDestructionDisposableObject
     /// <summary>
     /// 锁对象。
     /// </summary>
-    protected Lock lockThis = new();
+    protected object lockThis = new();
 
 
     #region 属性

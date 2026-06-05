@@ -37,7 +37,7 @@ public class MemoryCache<TKey, TValue> : SafetyDestructionDisposableObject where
     /// <summary>
     /// 锁对象。
     /// </summary>
-    protected Lock lockThis = new();
+    protected object lockThis = new();
 
     /// <summary>
     /// 容量。容量超标时，采用LRU机制删除，默认100_000。

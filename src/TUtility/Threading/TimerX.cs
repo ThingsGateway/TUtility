@@ -599,8 +599,6 @@ public class TimerX : ITimerx
         }
     }
 
-    /// <summary>关联的任务</summary>
-    public Task Task { get; internal set; }
 
     private static void CopyNow(Object? state) => _Now = TimerScheduler.Default.GetNow();
     #endregion

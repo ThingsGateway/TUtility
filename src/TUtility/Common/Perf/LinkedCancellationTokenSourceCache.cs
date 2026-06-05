@@ -23,7 +23,7 @@ public class LinkedCancellationTokenSourceCache : IDisposable
     private CancellationToken _token3;
 
     /// <summary>锁对象</summary>
-    protected Lock lockThis = new();
+    protected object lockThis = new();
 
     /// <summary>
     /// 析构函数。

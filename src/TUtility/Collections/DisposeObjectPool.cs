@@ -125,5 +125,5 @@ public class DisposeObjectPool<T> : SafetyDestructionDisposableObject where T : 
     #endregion
 
     /// <summary>锁对象</summary>
-    protected Lock lockThis = new();
+    protected object lockThis = new();
 }

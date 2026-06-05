@@ -18,7 +18,7 @@ public sealed class AsyncConcurrencyLimiter : SafetyDestructionDisposableObject
     private readonly Queue<Waiter> _waiters = new();
     private readonly Stack<Waiter> _pool = new();
 
-    private readonly Lock _lock = new();
+    private readonly object _lock = new();
 
     /// <summary>
     /// 初始化异步并发限制器。
