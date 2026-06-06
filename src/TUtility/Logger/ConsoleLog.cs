@@ -70,7 +70,9 @@ public class ConsoleLog : Logger
                     _ => oldColor
                 };
 
+                Console.WriteLine();
                 Console.WriteLine(e.msg);
+                Console.WriteLine();
 
                 Console.ForegroundColor = oldColor;
             }
