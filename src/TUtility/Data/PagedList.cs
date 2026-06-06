@@ -40,7 +40,7 @@ public class PagedList<TEntity>
     /// 当前页集合
     /// </summary>
     [NotNull]
-    public List<TEntity> Records { get; set; }
+    public List<TEntity> Records { get; set; } = new();
 
     /// <summary>
     /// 数量
