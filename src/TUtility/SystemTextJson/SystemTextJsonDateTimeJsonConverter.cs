@@ -1,4 +1,4 @@
-﻿// ------------------------------------------------------------------------
+// ------------------------------------------------------------------------
 // 版权信息
 // 版权归百小僧及百签科技（广东）有限公司所有。
 // 所有权利保留。
@@ -23,7 +23,7 @@ public class SystemTextJsonDateTimeJsonConverter : JsonConverter<DateTime>
     /// 默认构造函数
     /// </summary>
     public SystemTextJsonDateTimeJsonConverter()
-        : this("yyyy-MM-dd HH:mm:ss")
+        : this("yyyy-MM-ddTHH:mm:ss")
     {
     }
 
@@ -31,7 +31,7 @@ public class SystemTextJsonDateTimeJsonConverter : JsonConverter<DateTime>
     /// 构造函数
     /// </summary>
     /// <param name="format"></param>
-    public SystemTextJsonDateTimeJsonConverter(string format = "yyyy-MM-dd HH:mm:ss")
+    public SystemTextJsonDateTimeJsonConverter(string format = "yyyy-MM-ddTHH:mm:ss")
     {
         Format = format;
     }
@@ -41,7 +41,7 @@ public class SystemTextJsonDateTimeJsonConverter : JsonConverter<DateTime>
     /// </summary>
     /// <param name="format"></param>
     /// <param name="outputToLocalDateTime"></param>
-    public SystemTextJsonDateTimeJsonConverter(string format = "yyyy-MM-dd HH:mm:ss", bool outputToLocalDateTime = false)
+    public SystemTextJsonDateTimeJsonConverter(string format = "yyyy-MM-ddTHH:mm:ss", bool outputToLocalDateTime = false)
         : this(format)
     {
         Localized = outputToLocalDateTime;
@@ -92,7 +92,7 @@ public class SystemTextJsonNullableDateTimeJsonConverter : JsonConverter<DateTim
     /// 默认构造函数
     /// </summary>
     public SystemTextJsonNullableDateTimeJsonConverter()
-        : this("yyyy-MM-dd HH:mm:ss")
+        : this("yyyy-MM-ddTHH:mm:ss")
     {
     }
 
@@ -100,7 +100,7 @@ public class SystemTextJsonNullableDateTimeJsonConverter : JsonConverter<DateTim
     /// 构造函数
     /// </summary>
     /// <param name="format"></param>
-    public SystemTextJsonNullableDateTimeJsonConverter(string format = "yyyy-MM-dd HH:mm:ss")
+    public SystemTextJsonNullableDateTimeJsonConverter(string format = "yyyy-MM-ddTHH:mm:ss")
     {
         Format = format;
     }
@@ -110,7 +110,7 @@ public class SystemTextJsonNullableDateTimeJsonConverter : JsonConverter<DateTim
     /// </summary>
     /// <param name="format"></param>
     /// <param name="outputToLocalDateTime"></param>
-    public SystemTextJsonNullableDateTimeJsonConverter(string format = "yyyy-MM-dd HH:mm:ss", bool outputToLocalDateTime = false)
+    public SystemTextJsonNullableDateTimeJsonConverter(string format = "yyyy-MM-ddTHH:mm:ss", bool outputToLocalDateTime = false)
         : this(format)
     {
         Localized = outputToLocalDateTime;

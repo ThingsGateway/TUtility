@@ -558,7 +558,7 @@ namespace TUtility.Test.CommonTest
         {
             var dt = new DateTime(2020, 6, 15, 10, 30, 45);
             var result = dt.ToFullString();
-            Assert.Equal("2020-06-15 10:30:45", result);
+            Assert.Equal("2020-06-15T10:30:45", result);
         }
 
         [Fact]
@@ -566,7 +566,7 @@ namespace TUtility.Test.CommonTest
         {
             var dt = new DateTime(2020, 6, 15, 10, 30, 45, 123);
             var result = dt.ToFullString(useMillisecond: true);
-            Assert.Equal("2020-06-15 10:30:45.123", result);
+            Assert.Equal("2020-06-15T10:30:45.123", result);
         }
 
         [Fact]
@@ -595,7 +595,7 @@ namespace TUtility.Test.CommonTest
         {
             var dt = new DateTime(2024, 12, 31, 23, 59, 59, 999);
             var result = dt.ToFullString(useMillisecond: true);
-            Assert.Equal("2024-12-31 23:59:59.999", result);
+            Assert.Equal("2024-12-31T23:59:59.999", result);
         }
 
         #endregion

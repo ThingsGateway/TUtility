@@ -1,4 +1,4 @@
-﻿// ------------------------------------------------------------------------
+// ------------------------------------------------------------------------
 // 版权信息
 // 版权归百小僧及百签科技（广东）有限公司所有。
 // 所有权利保留。
@@ -23,7 +23,7 @@ public class SystemTextJsonDateTimeOffsetJsonConverter : JsonConverter<DateTimeO
     /// 构造函数
     /// </summary>
     public SystemTextJsonDateTimeOffsetJsonConverter()
-        : this("yyyy-MM-dd HH:mm:ss")
+        : this("yyyy-MM-ddTHH:mm:ss")
     {
     }
 
@@ -31,7 +31,7 @@ public class SystemTextJsonDateTimeOffsetJsonConverter : JsonConverter<DateTimeO
     /// 构造函数
     /// </summary>
     /// <param name="format"></param>
-    public SystemTextJsonDateTimeOffsetJsonConverter(string format = "yyyy-MM-dd HH:mm:ss")
+    public SystemTextJsonDateTimeOffsetJsonConverter(string format = "yyyy-MM-ddTHH:mm:ss")
     {
         Format = format;
     }
@@ -41,7 +41,7 @@ public class SystemTextJsonDateTimeOffsetJsonConverter : JsonConverter<DateTimeO
     /// </summary>
     /// <param name="format"></param>
     /// <param name="outputToLocalDateTime"></param>
-    public SystemTextJsonDateTimeOffsetJsonConverter(string format = "yyyy-MM-dd HH:mm:ss", bool outputToLocalDateTime = false)
+    public SystemTextJsonDateTimeOffsetJsonConverter(string format = "yyyy-MM-ddTHH:mm:ss", bool outputToLocalDateTime = false)
         : this(format)
     {
         Localized = outputToLocalDateTime;
@@ -92,7 +92,7 @@ public class SystemTextJsonNullableDateTimeOffsetJsonConverter : JsonConverter<D
     /// 构造函数
     /// </summary>
     public SystemTextJsonNullableDateTimeOffsetJsonConverter()
-        : this("yyyy-MM-dd HH:mm:ss")
+        : this("yyyy-MM-ddTHH:mm:ss")
     {
     }
 
@@ -100,7 +100,7 @@ public class SystemTextJsonNullableDateTimeOffsetJsonConverter : JsonConverter<D
     /// 构造函数
     /// </summary>
     /// <param name="format"></param>
-    public SystemTextJsonNullableDateTimeOffsetJsonConverter(string format = "yyyy-MM-dd HH:mm:ss")
+    public SystemTextJsonNullableDateTimeOffsetJsonConverter(string format = "yyyy-MM-ddTHH:mm:ss")
     {
         Format = format;
     }
@@ -110,7 +110,7 @@ public class SystemTextJsonNullableDateTimeOffsetJsonConverter : JsonConverter<D
     /// </summary>
     /// <param name="format"></param>
     /// <param name="outputToLocalDateTime"></param>
-    public SystemTextJsonNullableDateTimeOffsetJsonConverter(string format = "yyyy-MM-dd HH:mm:ss", bool outputToLocalDateTime = false)
+    public SystemTextJsonNullableDateTimeOffsetJsonConverter(string format = "yyyy-MM-ddTHH:mm:ss", bool outputToLocalDateTime = false)
         : this(format)
     {
         Localized = outputToLocalDateTime;

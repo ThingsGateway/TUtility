@@ -196,7 +196,7 @@ public static class ConvertHelper
         return (long)timeSpan.TotalMilliseconds;
     }
 
-    /// <summary>时间日期转为yyyy-MM-dd HH:mm:ss完整字符串</summary>
+    /// <summary>时间日期转为yyyy-MM-ddTHH:mm:ss完整字符串</summary>
     /// <param name="value">待转换对象</param>
     /// <param name="useMillisecond">是否使用毫秒</param>
     /// <param name="emptyValue">字符串空值时显示的字符串，null表示原样显示最小时间，String.Empty表示不显示</param>
@@ -206,8 +206,8 @@ public static class ConvertHelper
         if (emptyValue != null && value <= DateTime.MinValue) return emptyValue;
 
         var cs = useMillisecond ?
-            "yyyy-MM-dd HH:mm:ss.fff".ToCharArray() :
-            "yyyy-MM-dd HH:mm:ss".ToCharArray();
+            "yyyy-MM-ddTHH:mm:ss.fff".ToCharArray() :
+            "yyyy-MM-ddTHH:mm:ss".ToCharArray();
 
         var k = 0;
         var y = value.Year;

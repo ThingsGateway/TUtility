@@ -1,11 +1,11 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace TUtility;
 
 /// <summary>本地时间列化</summary>
 /// <remarks>
-/// 符合标准格式 yyyy-MM-dd HH:mm:ss
+/// 符合标准格式 ISO 8601 (O)
 /// 序列化时，忽略时区信息，上层应用需要自己处理好；
 /// 反序列化时，如果对方带有时区，也能转为本地时区。
 /// Json传输DateTime一般是不带时区的，有些框架带有时区，这里无差别去掉时区转为本地时间，避免时间偏差。
