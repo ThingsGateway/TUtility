@@ -1,4 +1,4 @@
-using Xunit;
+﻿using Xunit;
 #pragma warning disable CA1861 // 不要将常量数组作为参数
 
 namespace TUtility.Test.CommonTest

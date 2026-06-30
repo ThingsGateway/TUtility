@@ -1,4 +1,4 @@
-namespace TUtility;
+﻿namespace TUtility;
 
 /// <summary>
 /// 任务调度循环。管理多个调度任务的启动和停止。

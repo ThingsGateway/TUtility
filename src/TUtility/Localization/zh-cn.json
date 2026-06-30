@@ -1,4 +1,4 @@
-{
+﻿{
   "DataFormatEnum": {
     "ABCD": { "description": "大端序 (ABCD)" },
     "BADC": { "description": "大端字节交换 (BADC)" },

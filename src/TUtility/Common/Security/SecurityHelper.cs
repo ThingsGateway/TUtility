@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 
 #pragma warning disable CA2000 // 丢失范围之前释放对象
 #pragma warning disable CA5401

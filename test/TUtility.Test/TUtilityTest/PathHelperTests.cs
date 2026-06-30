@@ -1,4 +1,4 @@
-using Xunit;
+﻿using Xunit;
 #pragma warning disable CS8625 // 无法将 null 字面量转换为非 null 的引用类型。
 
 namespace TUtility.Test.CommonTest

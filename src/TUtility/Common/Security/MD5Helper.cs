@@ -1,4 +1,4 @@
-namespace TUtility;
+﻿namespace TUtility;
 
 using System.Security.Cryptography;
 using System.Text;

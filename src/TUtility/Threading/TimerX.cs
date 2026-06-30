@@ -1,4 +1,4 @@
-namespace TUtility;
+﻿namespace TUtility;
 
 /// <summary>不可重入的定时器，支持Cron</summary>
 /// <remarks>

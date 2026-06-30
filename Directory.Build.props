@@ -1,4 +1,4 @@
-<Project>
+﻿<Project>
 	<!--net10 sdk下正确编译 net462-->
 	<PropertyGroup>
 		<RestoreEnablePackagePruning Condition="'$(TargetFramework)' == 'net462' OR '$(TargetFramework)' == 'netstandard2.0'">False</RestoreEnablePackagePruning>

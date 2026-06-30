@@ -1,4 +1,4 @@
-namespace TUtility
+﻿namespace TUtility
 {
     /// <summary>
     /// 具有整数间隔的调度任务接口。

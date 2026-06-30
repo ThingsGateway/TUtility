@@ -1,4 +1,4 @@
-using TUtility.StringExtension;
+﻿using TUtility.StringExtension;
 
 namespace TUtility;
 

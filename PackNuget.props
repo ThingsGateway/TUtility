@@ -1,4 +1,4 @@
-<Project>
+﻿<Project>
 	
 	<PropertyGroup Condition="'$(DisableDebugSymbols)' != 'true'">
 		<DebugSymbols>True</DebugSymbols>

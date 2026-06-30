@@ -1,4 +1,4 @@
-namespace TUtility;
+﻿namespace TUtility;
 
 /// <summary>
 /// 控制台行为

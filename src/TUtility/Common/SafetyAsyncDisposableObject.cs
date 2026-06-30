@@ -1,4 +1,4 @@
-namespace TUtility;
+﻿namespace TUtility;
 
 /// <summary>
 /// 具有释放的对象。内部实现了<see cref="GC.SuppressFinalize(object)"/>，但不包括析构函数相关。

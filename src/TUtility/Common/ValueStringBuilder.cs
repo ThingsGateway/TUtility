@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 // 注意：本文件核心实现来源于 .NET Runtime（MIT 协议），已经过官方充分性能优化。

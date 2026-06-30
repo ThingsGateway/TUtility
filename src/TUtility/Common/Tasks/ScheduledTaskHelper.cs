@@ -1,4 +1,4 @@
-namespace TUtility;
+﻿namespace TUtility;
 
 /// <summary>
 /// 调度任务帮助类。

@@ -1,4 +1,4 @@
-namespace TUtility;
+﻿namespace TUtility;
 
 /// <summary>CRC16校验</summary>
 public sealed class Crc16

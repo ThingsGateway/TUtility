@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using Xunit;
 
 namespace TUtility.Test.CommonTest;

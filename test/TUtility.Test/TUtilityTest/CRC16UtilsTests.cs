@@ -1,4 +1,4 @@
-using System.Buffers;
+﻿using System.Buffers;
 using Xunit;
 
 namespace TUtility.Test.CommonTest

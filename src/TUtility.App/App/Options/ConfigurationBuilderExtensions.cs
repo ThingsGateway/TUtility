@@ -1,4 +1,4 @@
-namespace TUtility;
+﻿namespace TUtility;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;

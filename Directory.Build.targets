@@ -1,4 +1,4 @@
-<Project>
+﻿<Project>
 
 	<ItemGroup>
 		<None Include="$(MSBuildThisFileDirectory)Directory.Build.targets" Pack="false" PackagePath="\" />

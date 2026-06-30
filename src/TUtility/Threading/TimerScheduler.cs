@@ -1,4 +1,4 @@
-using TouchSocket.Core;
+﻿using TouchSocket.Core;
 using TUtility.Log;
 using TUtility.PooledAwait;
 

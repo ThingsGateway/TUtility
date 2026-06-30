@@ -1,4 +1,4 @@
-namespace TUtility.Collections;
+﻿namespace TUtility.Collections;
 
 /// <summary>轻量级对象池。数组无锁实现，高性能</summary>
 /// <typeparam name="T">对象类型。</typeparam>

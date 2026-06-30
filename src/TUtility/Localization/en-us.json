@@ -1,4 +1,4 @@
-{
+﻿{
   "DataFormatEnum": {
     "ABCD": { "description": "Big-Endian (ABCD)" },
     "BADC": { "description": "Big-Endian Swap (BADC)" },
