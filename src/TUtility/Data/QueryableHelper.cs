@@ -26,7 +26,9 @@ namespace TUtility
         /// <returns></returns>
         public static IEnumerable<T> GetDynamicQueryable<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(this IEnumerable<T> query, BaseInput input) where T : class
         {
-            return query.Sort(input.SortField).WhereIF(input.ConditionalModel != null, input.ConditionalModel!.GetFilterFunc<T>());
+            if (input == null)
+                return query;
+            return query.Sort(input.SortField).WhereIF(input.ConditionalModel != null, input.ConditionalModel?.GetFilterFunc<T>()!);
         }
     }
 }

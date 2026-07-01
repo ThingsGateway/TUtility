@@ -53,7 +53,7 @@ public static partial class LambdaExtensions
     /// <para lang="zh"><see cref="StringComparison"/> 实例，此方法不支持 EFCore Where 查询</para>
     /// <para lang="en"><see cref="StringComparison"/> instance, this method does not support EFCore Where query</para>
     /// </param>
-    public static Func<TItem, bool> GetFilterFunc<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TItem>(this ConditionalModel filter, StringComparison? comparison = null) => filter.GetFilterLambda<TItem>(comparison).Compile();
+    public static Func<TItem, bool> GetFilterFunc<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TItem>(this ConditionalModel filter, StringComparison? comparison = null) => filter?.GetFilterLambda<TItem>(comparison).Compile();
 
     /// <summary>
     /// <para lang="zh">指定 ConditionalModel 获取 Lambda 表达式</para>
