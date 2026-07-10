@@ -140,11 +140,11 @@ public class SystemTextJsonTests
     #region SystemTextJsonService GetOptions
 
     [Fact]
-    public void GetOptions_SameParams_ShouldReturnSameInstance()
+    public void GetOptions_SameParams_ShouldReturnIsolatedInstances()
     {
         var opt1 = SystemTextJsonService.GetOptions(true, true);
         var opt2 = SystemTextJsonService.GetOptions(true, true);
-        Assert.Same(opt1, opt2);
+        Assert.NotSame(opt1, opt2);
     }
 
     [Fact]

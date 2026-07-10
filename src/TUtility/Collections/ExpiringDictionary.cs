@@ -58,6 +58,9 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     private volatile NonBlockingDictionary<TKey, CacheItem> _dict;
 
     private readonly TimerX _cleanupTimer;
+    private readonly object _gate = new();
+    private readonly ConcurrentDictionary<TKey, SyncFactoryState> _syncGetOrAddValues;
+    private readonly ConcurrentDictionary<TKey, AsyncFactoryState> _asyncGetOrAddValues;
     private int defaultExpire = 3600;
     private bool tryDispose;
     IEqualityComparer<TKey>? comparer;
@@ -73,6 +76,8 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
         this.comparer = comparer;
         _dict = new NonBlockingDictionary<TKey, CacheItem>(comparer);
         this.tryDispose = tryDispose;
+        _syncGetOrAddValues = new ConcurrentDictionary<TKey, SyncFactoryState>(comparer);
+        _asyncGetOrAddValues = new ConcurrentDictionary<TKey, AsyncFactoryState>(comparer);
         _cleanupTimer = new TimerX(TimerClear, null, 60000, 60000) { Async = true };
     }
 
@@ -84,13 +89,30 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     /// <returns>如果添加成功，则为 true；否则为 false。</returns>
     public bool TryAdd(TKey key, TValue value)
     {
-        if (_dict.TryGetValue(key, out var item))
+        TValue? oldValueToDispose = default;
+        bool result;
+        lock (_gate)
         {
-            if (!item.Expired) return false;
-            item.Set(value, defaultExpire);
-            return true;
+            if (_dict.TryGetValue(key, out var item))
+            {
+                if (!item.Expired)
+                {
+                    result = false;
+                }
+                else
+                {
+                    oldValueToDispose = SetItemValue(item, value);
+                    result = true;
+                }
+            }
+            else
+            {
+                result = _dict.TryAdd(key, new CacheItem(value, defaultExpire));
+            }
         }
-        return _dict.TryAdd(key, new CacheItem(value, defaultExpire));
+
+        oldValueToDispose.TryDispose();
+        return result;
     }
 
     /// <summary>
@@ -129,25 +151,19 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     /// <returns>获取或添加的值。</returns>
     public TValue GetOrAdd(TKey key, Func<TKey, TValue?> func)
     {
-        CacheItem? item = null;
-        if (_dict.TryGetValue(key, out item) && item != null && !item.Expired)
-            return item.Visit()!;
+        ArgumentNullException.ThrowIfNull(func);
 
-        var newItem = new CacheItem(func(key), defaultExpire);
+        if (TryGetAliveValue(key, out var value)) return value!;
 
-        do
+        var state = _syncGetOrAddValues.GetOrAdd(key, static _ => new SyncFactoryState());
+        try
         {
-            if (_dict.TryGetValue(key, out item) && item != null)
-            {
-                if (!item.Expired)
-                    return item.Visit()!;
-                else
-                    TryRemove(key);
-            }
+            return SetFactoryValue(key, state.GetValue(key, func))!;
         }
-        while (!_dict.TryAdd(key, newItem));
-
-        return newItem.Visit()!;
+        finally
+        {
+            _syncGetOrAddValues.TryRemove(new KeyValuePair<TKey, SyncFactoryState>(key, state));
+        }
     }
     /// <summary>
     /// 获取或添加值。
@@ -157,25 +173,19 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     /// <returns>获取或添加的值。</returns>
     public async Task<TValue> GetOrAdd(TKey key, Func<TKey, Task<TValue?>> func)
     {
-        CacheItem? item = null;
-        if (_dict.TryGetValue(key, out item) && item != null && !item.Expired)
-            return item.Visit()!;
+        ArgumentNullException.ThrowIfNull(func);
 
-        var newItem = new CacheItem(await func(key).ConfigureAwait(false), defaultExpire);
+        if (TryGetAliveValue(key, out var value)) return value!;
 
-        do
+        var state = _asyncGetOrAddValues.GetOrAdd(key, static _ => new AsyncFactoryState());
+        try
         {
-            if (_dict.TryGetValue(key, out item) && item != null)
-            {
-                if (!item.Expired)
-                    return item.Visit()!;
-                else
-                    TryRemove(key);
-            }
+            return SetFactoryValue(key, await state.GetValue(key, func).ConfigureAwait(false))!;
         }
-        while (!_dict.TryAdd(key, newItem));
-
-        return newItem.Visit()!;
+        finally
+        {
+            _asyncGetOrAddValues.TryRemove(new KeyValuePair<TKey, AsyncFactoryState>(key, state));
+        }
     }
     /// <summary>
     /// 获取或添加值。
@@ -185,25 +195,19 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     /// <returns>获取或添加的值。</returns>
     public TValue GetOrAdd(TKey key, Func<TValue?> func)
     {
-        CacheItem? item = null;
-        if (_dict.TryGetValue(key, out item) && item != null && !item.Expired)
-            return item.Visit()!;
+        ArgumentNullException.ThrowIfNull(func);
 
-        var newItem = new CacheItem(func(), defaultExpire);
+        if (TryGetAliveValue(key, out var value)) return value!;
 
-        do
+        var state = _syncGetOrAddValues.GetOrAdd(key, static _ => new SyncFactoryState());
+        try
         {
-            if (_dict.TryGetValue(key, out item) && item != null)
-            {
-                if (!item.Expired)
-                    return item.Visit()!;
-                else
-                    TryRemove(key);
-            }
+            return SetFactoryValue(key, state.GetValue(func))!;
         }
-        while (!_dict.TryAdd(key, newItem));
-
-        return newItem.Visit()!;
+        finally
+        {
+            _syncGetOrAddValues.TryRemove(new KeyValuePair<TKey, SyncFactoryState>(key, state));
+        }
     }
 
     /// <summary>
@@ -214,25 +218,19 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     /// <returns>获取或添加的值。</returns>
     public async Task<TValue> GetOrAdd(TKey key, Func<Task<TValue?>> func)
     {
-        CacheItem? item = null;
-        if (_dict.TryGetValue(key, out item) && item != null && !item.Expired)
-            return item.Visit()!;
+        ArgumentNullException.ThrowIfNull(func);
 
-        var newItem = new CacheItem(await func().ConfigureAwait(false), defaultExpire);
+        if (TryGetAliveValue(key, out var value)) return value!;
 
-        do
+        var state = _asyncGetOrAddValues.GetOrAdd(key, static _ => new AsyncFactoryState());
+        try
         {
-            if (_dict.TryGetValue(key, out item) && item != null)
-            {
-                if (!item.Expired)
-                    return item.Visit()!;
-                else
-                    TryRemove(key);
-            }
+            return SetFactoryValue(key, await state.GetValue(func).ConfigureAwait(false))!;
         }
-        while (!_dict.TryAdd(key, newItem));
-
-        return newItem.Visit()!;
+        finally
+        {
+            _asyncGetOrAddValues.TryRemove(new KeyValuePair<TKey, AsyncFactoryState>(key, state));
+        }
     }
 
     /// <summary>
@@ -242,8 +240,16 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     /// <returns>如果移除成功，则为 true；否则为 false。</returns>
     public bool TryRemove(TKey key)
     {
-        var result = _dict.TryRemove(key, out var data);
-        data?.Value.TryDispose();
+        TValue? valueToDispose = default;
+        bool result;
+        lock (_gate)
+        {
+            result = _dict.TryRemove(key, out var data);
+            if (result && tryDispose && data != null)
+                valueToDispose = data.Value;
+        }
+
+        valueToDispose.TryDispose();
         return result;
     }
 
@@ -256,19 +262,36 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     /// <returns>添加或更新后的值。</returns>
     public TValue AddOrUpdate(TKey key, Func<TKey, TValue> addValueFactory, Func<TKey, TValue, TValue> updateValueFactory)
     {
-        if (_dict.TryGetValue(key, out var item) && item != null)
+        ArgumentNullException.ThrowIfNull(addValueFactory);
+        ArgumentNullException.ThrowIfNull(updateValueFactory);
+
+        TValue? oldValueToDispose = default;
+        TValue result;
+        lock (_gate)
         {
-            if (item.Expired)
+            if (_dict.TryGetValue(key, out var item) && item != null)
             {
-                item.Set(addValueFactory(key), defaultExpire);
-                return item.Visit()!;
+                if (item.Expired)
+                {
+                    oldValueToDispose = SetItemValue(item, addValueFactory(key));
+                    result = item.Visit()!;
+                }
+                else
+                {
+                    oldValueToDispose = SetItemValue(item, updateValueFactory(key, item.Visit()!));
+                    result = item.Visit()!;
+                }
             }
-            item.Set(updateValueFactory(key, item.Visit()!), defaultExpire);
-            return item.Visit()!;
+            else
+            {
+                item = new CacheItem(addValueFactory(key), defaultExpire);
+                _dict.TryAdd(key, item);
+                result = item.Visit()!;
+            }
         }
-        item ??= new CacheItem(addValueFactory(key), defaultExpire);
-        _dict.TryAdd(key, item);
-        return item.Visit()!;
+
+        oldValueToDispose.TryDispose();
+        return result;
     }
 
     /// <summary>
@@ -280,56 +303,205 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     /// <returns>添加或更新后的值。</returns>
     public TValue AddOrUpdate(TKey key, TValue addValueFactory, Func<TKey, TValue, TValue> updateValueFactory)
     {
-        if (_dict.TryGetValue(key, out var item) && item != null)
+        ArgumentNullException.ThrowIfNull(updateValueFactory);
+
+        TValue? oldValueToDispose = default;
+        TValue result;
+        lock (_gate)
         {
-            if (item.Expired)
+            if (_dict.TryGetValue(key, out var item) && item != null)
             {
-                item.Set(addValueFactory, defaultExpire);
-                return item.Visit()!;
+                if (item.Expired)
+                {
+                    oldValueToDispose = SetItemValue(item, addValueFactory);
+                    result = item.Visit()!;
+                }
+                else
+                {
+                    oldValueToDispose = SetItemValue(item, updateValueFactory(key, item.Visit()!));
+                    result = item.Visit()!;
+                }
             }
-            item.Set(updateValueFactory(key, item.Visit()!), defaultExpire);
-            return item.Visit()!;
+            else
+            {
+                item = new CacheItem(addValueFactory, defaultExpire);
+                _dict.TryAdd(key, item);
+                result = item.Visit()!;
+            }
         }
-        item ??= new CacheItem(addValueFactory, defaultExpire);
-        _dict.TryAdd(key, item);
-        return item.Visit()!;
+
+        oldValueToDispose.TryDispose();
+        return result;
     }
+    private TValue? SetItemValue(CacheItem item, TValue? value)
+    {
+        var oldValue = item.Value;
+        item.Set(value, defaultExpire);
+        return tryDispose && !ReferenceEquals(oldValue, value) ? oldValue : default;
+    }
+
+    private bool TryGetAliveValue(TKey key, out TValue? value)
+    {
+        value = default;
+
+        if (!_dict.TryGetValue(key, out var item) || item == null || item.Expired) return false;
+
+        value = item.Visit();
+        return true;
+    }
+
+    private TValue? SetFactoryValue(TKey key, TValue? value)
+    {
+        TValue? result;
+        TValue? valueToDispose = default;
+        lock (_gate)
+        {
+            if (_dict.TryGetValue(key, out var item) && item != null)
+            {
+                if (!item.Expired)
+                {
+                    result = item.Visit();
+                    if (tryDispose && !ReferenceEquals(result, value))
+                        valueToDispose = value;
+                }
+                else
+                {
+                    valueToDispose = SetItemValue(item, value);
+                    result = item.Visit();
+                }
+            }
+            else
+            {
+                var newItem = new CacheItem(value, defaultExpire);
+                if (_dict.TryAdd(key, newItem))
+                {
+                    result = newItem.Visit();
+                }
+                else
+                {
+                    if (tryDispose)
+                        valueToDispose = value;
+
+                    result = TryGetAliveValue(key, out var existing) ? existing : default;
+                }
+            }
+        }
+
+        valueToDispose.TryDispose();
+        return result;
+    }
+
+    private sealed class SyncFactoryState
+    {
+        private readonly object _syncRoot = new();
+        private bool _hasValue;
+        private TValue? _value;
+
+        public TValue? GetValue(TKey key, Func<TKey, TValue?> func)
+        {
+            lock (_syncRoot)
+            {
+                if (!_hasValue)
+                {
+                    _value = func(key);
+                    _hasValue = true;
+                }
+
+                return _value;
+            }
+        }
+
+        public TValue? GetValue(Func<TValue?> func)
+        {
+            lock (_syncRoot)
+            {
+                if (!_hasValue)
+                {
+                    _value = func();
+                    _hasValue = true;
+                }
+
+                return _value;
+            }
+        }
+    }
+
+    private sealed class AsyncFactoryState
+    {
+        private readonly object _syncRoot = new();
+        private Task<TValue?>? _task;
+
+        public Task<TValue?> GetValue(TKey key, Func<TKey, Task<TValue?>> func)
+        {
+            lock (_syncRoot)
+            {
+                return _task ??= func(key);
+            }
+        }
+
+        public Task<TValue?> GetValue(Func<Task<TValue?>> func)
+        {
+            lock (_syncRoot)
+            {
+                return _task ??= func();
+            }
+        }
+    }
+
     private void Clear()
     {
-        var data = _dict;
-        _dict = new(comparer);
-
-        foreach (var item in data)
+        NonBlockingDictionary<TKey, CacheItem> data;
+        lock (_gate)
         {
-            item.Value?.Value?.TryDispose();
+            data = _dict;
+            _dict = new(comparer);
         }
+
+        if (tryDispose)
+            foreach (var item in data)
+            {
+                item.Value?.Value?.TryDispose();
+            }
         data.Clear();
     }
     private void TimerClear(object? state)
     {
-
-        var dic = _dict;
-        if (dic.IsEmpty) return;
-
-        // 60分钟之内过期的数据，进入LRU淘汰
-        var now = Runtime.TickCount64;
-
-        // 这里先计算，性能很重要
-        using var toDels = new ValueListBuilder<TKey>();
-        foreach (var item in dic)
+        List<TValue?>? valuesToDispose = null;
+        lock (_gate)
         {
-            // 已过期，准备删除
-            var ci = item.Value;
-            if (ci.ExpiredTime <= now)
-                toDels.Add(item.Key);
+            var dic = _dict;
+            if (dic.IsEmpty) return;
+
+            // 60分钟之内过期的数据，进入LRU淘汰
+            var now = Runtime.TickCount64;
+
+            // 这里先计算，性能很重要
+            using var toDels = new ValueListBuilder<TKey>();
+            foreach (var item in dic)
+            {
+                // 已过期，准备删除
+                var ci = item.Value;
+                if (ci.ExpiredTime <= now)
+                    toDels.Add(item.Key);
+            }
+
+            // 确认删除
+            foreach (var item in toDels.AsSpan())
+            {
+                if (_dict.TryRemove(item, out var data) && tryDispose)
+                {
+                    valuesToDispose ??= [];
+                    valuesToDispose.Add(data.Value);
+                }
+            }
         }
 
-        // 确认删除
-        foreach (var item in toDels.AsSpan())
+        if (valuesToDispose != null)
         {
-            _dict.TryRemove(item, out var data);
-            if (tryDispose)
-                data?.Value.TryDispose();
+            foreach (var value in valuesToDispose)
+            {
+                value.TryDispose();
+            }
         }
     }
 
@@ -338,8 +510,8 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     /// </summary>
     public void Dispose()
     {
-        Clear();
         _cleanupTimer.Dispose();
+        Clear();
     }
 }
 

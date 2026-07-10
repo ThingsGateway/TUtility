@@ -3,7 +3,6 @@ using TUtility.StringExtension;
 
 namespace TUtility;
 
-#pragma warning disable CA2000 // 丢失范围之前释放对象
 /// <summary>RSA算法</summary>
 /// <remarks>
 /// RSA加密或签名小数据块时，密文长度128，速度也很快。
@@ -20,7 +19,7 @@ public static class RSAHelper
     /// <returns></returns>
     public static String[] GenerateKey(Int32 keySize = 2048)
     {
-        var rsa = new RSACryptoServiceProvider(keySize);
+        using var rsa = new RSACryptoServiceProvider(keySize);
 
         var keys = new String[2];
         keys[0] = rsa.ToXmlString(true);
@@ -38,7 +37,7 @@ public static class RSAHelper
     /// <returns></returns>
     public static String[] GenerateParameters(Int32 keySize = 2048)
     {
-        var rsa = new RSACryptoServiceProvider(keySize);
+        using var rsa = new RSACryptoServiceProvider(keySize);
 
         var keys = new String[2];
         keys[0] = WriteParameters(rsa.ExportParameters(true));
@@ -132,7 +131,7 @@ public static class RSAHelper
     /// <returns></returns>
     public static Byte[] Encrypt(Byte[] data, String pubKey, Boolean useOaep = true)
     {
-        var rsa = Create(pubKey);
+        using var rsa = Create(pubKey);
 
         return rsa.Encrypt(data, useOaep);
     }
@@ -148,7 +147,7 @@ public static class RSAHelper
     /// <returns></returns>
     public static Byte[] Decrypt(Byte[] data, String priKey, Boolean useOaep = true)
     {
-        var rsa = Create(priKey);
+        using var rsa = Create(priKey);
 
         return rsa.Decrypt(data, useOaep);
     }
@@ -162,7 +161,7 @@ public static class RSAHelper
     /// <returns></returns>
     public static Byte[] SignSha256(this Byte[] data, String priKey)
     {
-        var rsa = Create(priKey);
+        using var rsa = Create(priKey);
         return rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
     }
 
@@ -173,7 +172,7 @@ public static class RSAHelper
     /// <returns></returns>
     public static Boolean VerifySha256(this Byte[] data, String pubKey, Byte[] signature)
     {
-        var rsa = Create(pubKey);
+        using var rsa = Create(pubKey);
         return rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
     }
 
@@ -183,7 +182,7 @@ public static class RSAHelper
     /// <returns></returns>
     public static Byte[] SignSha384(this Byte[] data, String priKey)
     {
-        var rsa = Create(priKey);
+        using var rsa = Create(priKey);
         return rsa.SignData(data, HashAlgorithmName.SHA384, RSASignaturePadding.Pkcs1);
     }
 
@@ -194,7 +193,7 @@ public static class RSAHelper
     /// <returns></returns>
     public static Boolean VerifySha384(this Byte[] data, String pubKey, Byte[] signature)
     {
-        var rsa = Create(pubKey);
+        using var rsa = Create(pubKey);
         return rsa.VerifyData(data, signature, HashAlgorithmName.SHA384, RSASignaturePadding.Pkcs1);
     }
 
@@ -204,7 +203,7 @@ public static class RSAHelper
     /// <returns></returns>
     public static Byte[] SignSha512(this Byte[] data, String priKey)
     {
-        var rsa = Create(priKey);
+        using var rsa = Create(priKey);
         return rsa.SignData(data, HashAlgorithmName.SHA512, RSASignaturePadding.Pkcs1);
     }
 
@@ -215,7 +214,7 @@ public static class RSAHelper
     /// <returns></returns>
     public static Boolean VerifySha512(this Byte[] data, String pubKey, Byte[] signature)
     {
-        var rsa = Create(pubKey);
+        using var rsa = Create(pubKey);
         return rsa.VerifyData(data, signature, HashAlgorithmName.SHA512, RSASignaturePadding.Pkcs1);
     }
     #endregion

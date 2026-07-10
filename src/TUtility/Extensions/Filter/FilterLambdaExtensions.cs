@@ -188,6 +188,7 @@ public static partial class LambdaExtensions
     {
         var isNullable = false;
         var eq = fieldExpression;
+        var fieldValue = filter.FieldValue;
 
         if (prop != null)
         {
@@ -200,9 +201,9 @@ public static partial class LambdaExtensions
             }
             // <para lang="zh">处理类型不一致的情况</para>
             // <para lang="en">Handle inconsistent types</para>
-            if (filter.FieldValue != null && (filter.FieldValue is string || filter.FieldValue is JsonElement) && filter.ConditionalType is not (ConditionalType.Custom or ConditionalType.IsNullOrEmpty or ConditionalType.EqualNull or ConditionalType.IsNot))
+            if (fieldValue != null && (fieldValue is string || fieldValue is JsonElement) && filter.ConditionalType is not (ConditionalType.Custom or ConditionalType.IsNullOrEmpty or ConditionalType.EqualNull or ConditionalType.IsNot))
             {
-                var json = filter.FieldValue is JsonElement je ? je.GetRawText() : filter.FieldValue.ObjectToString();
+                var json = fieldValue is JsonElement je ? je.GetRawText() : fieldValue.ObjectToString();
                 var actualType = isNullable ? prop.PropertyType.GenericTypeArguments[0] : prop.PropertyType;
                 switch (filter.ConditionalType)
                 {
@@ -210,29 +211,29 @@ public static partial class LambdaExtensions
                     case ConditionalType.NotIn:
                     case ConditionalType.Range:
                     case ConditionalType.RangeDate:
-                        filter.FieldValue = json.FromSystemTextJsonString(typeof(List<>).MakeGenericType(actualType));
+                        fieldValue = json.FromSystemTextJsonString(typeof(List<>).MakeGenericType(actualType));
                         break;
                     case ConditionalType.InLike:
-                        filter.FieldValue = json.FromSystemTextJsonString<List<string>>()!;
+                        fieldValue = json.FromSystemTextJsonString<List<string>>()!;
                         break;
                     default:
-                        if (prop.PropertyType != filter.FieldValue.GetType())
+                        if (prop.PropertyType != fieldValue.GetType())
                         {
-                            filter.FieldValue = json.FromSystemTextJsonString(actualType);
+                            fieldValue = json.FromSystemTextJsonString(actualType);
                         }
                         break;
                 }
             }
-            else if (filter.FieldValue != null)
+            else if (fieldValue != null)
             {
                 var actualType = isNullable ? prop.PropertyType.GenericTypeArguments[0] : prop.PropertyType;
 
-                if (filter.FieldValue is System.Collections.IEnumerable enumerable &&
+                if (fieldValue is System.Collections.IEnumerable enumerable &&
                     filter.ConditionalType is ConditionalType.In or ConditionalType.NotIn or ConditionalType.Range or ConditionalType.RangeDate)
                 {
                     var listType = typeof(List<>).MakeGenericType(actualType);
 
-                    if (filter.FieldValue.GetType() != listType)
+                    if (fieldValue.GetType() != listType)
                     {
                         var list = (System.Collections.IList)Activator.CreateInstance(listType)!;
 
@@ -252,27 +253,27 @@ public static partial class LambdaExtensions
                             }
                         }
 
-                        filter.FieldValue = list;
+                        fieldValue = list;
                     }
                 }
             }
         }
         if (filter.ConditionalType is ConditionalType.IsNullOrEmpty or ConditionalType.EqualNull or ConditionalType.IsNot)
         {
-            eq = filter.GetExpression(fieldExpression, comparison);
+            eq = filter.GetExpression(fieldExpression, fieldValue, comparison);
         }
         else
         {
             eq = isNullable
-                ? Expression.AndAlso(Expression.NotEqual(fieldExpression, Expression.Constant(null)), filter.GetExpression(eq, comparison))
-                : filter.GetExpression(eq, comparison);
+                ? Expression.AndAlso(Expression.NotEqual(fieldExpression, Expression.Constant(null)), filter.GetExpression(eq, fieldValue, comparison))
+                : filter.GetExpression(eq, fieldValue, comparison);
         }
         return Expression.Lambda<Func<TItem, bool>>(eq, parameter);
     }
 
-    private static Expression GetExpression(this ConditionalModel filter, Expression left, StringComparison? comparison = null)
+    private static Expression GetExpression(this ConditionalModel filter, Expression left, object? fieldValue, StringComparison? comparison = null)
     {
-        var right = Expression.Constant(filter.FieldValue);
+        var right = Expression.Constant(fieldValue);
         return filter.ConditionalType switch
         {
             ConditionalType.Equal => Expression.Equal(left, right),
@@ -285,13 +286,13 @@ public static partial class LambdaExtensions
             ConditionalType.NoLike => Expression.Not(left.Contains(right, comparison)),
             ConditionalType.LikeLeft => left.StartsWith(right, comparison),
             ConditionalType.LikeRight => left.EndsWith(right, comparison),
-            ConditionalType.In => left.InExpression(filter.FieldValue),
-            ConditionalType.NotIn => Expression.Not(left.InExpression(filter.FieldValue)),
+            ConditionalType.In => left.InExpression(fieldValue),
+            ConditionalType.NotIn => Expression.Not(left.InExpression(fieldValue)),
             ConditionalType.IsNullOrEmpty => left.IsNullOrEmptyExpression(),
             ConditionalType.EqualNull => Expression.Equal(left, Expression.Constant(null)),
             ConditionalType.IsNot => Expression.NotEqual(left, Expression.Constant(null)),
-            ConditionalType.InLike => left.InLikeExpression(filter.FieldValue, comparison),
-            ConditionalType.Range or ConditionalType.RangeDate => left.RangeExpression(filter.FieldValue),
+            ConditionalType.InLike => left.InLikeExpression(fieldValue, comparison),
+            ConditionalType.Range or ConditionalType.RangeDate => left.RangeExpression(fieldValue),
             ConditionalType.Custom => Expression.Constant(true),
             _ => throw new InvalidOperationException(nameof(ConditionalModel.FieldValue))
         };
@@ -349,7 +350,7 @@ public static partial class LambdaExtensions
     }
 
     [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling.", Justification = "<Pending>")]
-    private static MethodCallExpression InExpression(this Expression left, object fieldValue)
+    private static MethodCallExpression InExpression(this Expression left, object? fieldValue)
     {
         var listType = typeof(List<>).MakeGenericType(left.Type);
         var containsMethod = listType.GetMethod("Contains", [left.Type])!;
@@ -366,9 +367,9 @@ public static partial class LambdaExtensions
         return Expression.Equal(left, Expression.Constant(null));
     }
 
-    private static Expression InLikeExpression(this Expression left, object fieldValue, StringComparison? comparison)
+    private static Expression InLikeExpression(this Expression left, object? fieldValue, StringComparison? comparison)
     {
-        var list = (List<string>)fieldValue;
+        var list = (List<string>)fieldValue!;
         Expression? result = null;
         foreach (var item in list)
         {
@@ -379,9 +380,9 @@ public static partial class LambdaExtensions
         return result ?? Expression.Constant(false);
     }
 
-    private static BinaryExpression RangeExpression(this Expression left, object fieldValue)
+    private static BinaryExpression RangeExpression(this Expression left, object? fieldValue)
     {
-        var list = (System.Collections.IList)fieldValue;
+        var list = (System.Collections.IList)fieldValue!;
         if (list.Count < 2) throw new InvalidOperationException("Range filter requires at least 2 values");
         var min = Expression.Constant(list[0]);
         var max = Expression.Constant(list[1]);

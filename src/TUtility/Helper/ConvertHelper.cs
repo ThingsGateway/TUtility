@@ -11,6 +11,8 @@ namespace TUtility.Extension;
 /// </summary>
 public static class ConvertHelper
 {
+    private const Int32 StackallocCharThreshold = 256;
+
     /// <summary>1970年日期</summary>
     public static readonly DateTime _dt1970 = new(1970, 1, 1);
     /// <summary>1970年日期偏移</summary>
@@ -353,7 +355,7 @@ public static class ConvertHelper
             if (Int32.TryParse(str, out var n)) return n;
 
             // 拷贝而来的逗号分隔整数
-            Span<Char> tmp = stackalloc Char[str.Length];
+            Span<Char> tmp = str.Length <= StackallocCharThreshold ? stackalloc Char[str.Length] : new Char[str.Length];
             var rs = TrimNumber(str.AsSpan(), tmp);
             if (rs == 0) return defaultValue;
 
@@ -417,7 +419,7 @@ public static class ConvertHelper
             if (Int64.TryParse(str, out var n)) return n;
 
             // 拷贝而来的逗号分隔整数
-            Span<Char> tmp = stackalloc Char[str.Length];
+            Span<Char> tmp = str.Length <= StackallocCharThreshold ? stackalloc Char[str.Length] : new Char[str.Length];
             var rs = TrimNumber(str.AsSpan(), tmp);
             if (rs == 0) return defaultValue;
 
@@ -486,7 +488,7 @@ public static class ConvertHelper
         {
             if (Double.TryParse(str, out var n)) return n;
 
-            Span<Char> tmp = stackalloc Char[str.Length];
+            Span<Char> tmp = str.Length <= StackallocCharThreshold ? stackalloc Char[str.Length] : new Char[str.Length];
             var rs = TrimNumber(str.AsSpan(), tmp);
             if (rs == 0) return defaultValue;
 
@@ -530,7 +532,7 @@ public static class ConvertHelper
         {
             if (Decimal.TryParse(str, NumberStyles.Number | NumberStyles.AllowExponent, null, out var n)) return n;
 
-            Span<Char> tmp = stackalloc Char[str.Length];
+            Span<Char> tmp = str.Length <= StackallocCharThreshold ? stackalloc Char[str.Length] : new Char[str.Length];
             var rs = TrimNumber(str.AsSpan(), tmp);
             if (rs == 0) return defaultValue;
 

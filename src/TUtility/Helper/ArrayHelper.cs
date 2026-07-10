@@ -9,6 +9,8 @@ namespace TUtility.Extension;
 /// </summary>
 public static class ArrayHelper
 {
+    private const Int32 StackallocByteToHexThreshold = 512;
+
     /// <summary>
     /// 从 Memory 获取 ArraySegment，如果无法获取则返回一个新的数组段，包含 Memory 的内容。
     /// </summary>
@@ -110,7 +112,7 @@ public static class ArrayHelper
     {
         if (data.Length == 0) return String.Empty;
 
-        Span<Char> cs = stackalloc Char[data.Length * 2];
+        Span<Char> cs = data.Length <= StackallocByteToHexThreshold ? stackalloc Char[data.Length * 2] : new Char[data.Length * 2];
         for (Int32 i = 0, j = 0; i < data.Length; i++, j += 2)
         {
             var b = data[i];
@@ -1428,7 +1430,8 @@ public static class ArrayHelper
             {
                 if (totalConsumed >= offset)
                 {
-                    sb.Append(span[i].ToString("X2"));
+                    sb.Append(GetHexValue(span[i] >> 4));
+                    sb.Append(GetHexValue(span[i] & 0x0F));
 
                     if (totalWritten < length - 1)
                     {
@@ -1679,9 +1682,8 @@ public static class ArrayHelper
         int end = offset + length;
         for (int i = offset; i < end; i++)
         {
-            sb.Append(buffer[i].ToString("X2")); // 转大写16进制
-
-
+            sb.Append(GetHexValue(buffer[i] >> 4));
+            sb.Append(GetHexValue(buffer[i] & 0x0F));
 
             if (newLineCount > 0 && (i - offset + 1) % newLineCount == 0 && i != end - 1)
                 sb.Append(Environment.NewLine);

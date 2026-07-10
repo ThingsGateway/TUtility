@@ -57,7 +57,7 @@ sealed class LogDataCache
 /// <summary>高性能日志文件读取器（支持倒序读取）</summary>
 public static class TextFileReader
 {
-    private static readonly ExpiringDictionary<(string, TouchSocket.Core.LogLevel), LogDataCache> _cache = new(tryDispose: false);
+    private static readonly ExpiringDictionary<(string, TouchSocket.Core.LogLevel, int), LogDataCache> _cache = new(tryDispose: false);
     private static readonly ExpiringDictionary<string, object> _fileLocks = new(comparer: StringComparer.OrdinalIgnoreCase, tryDispose: false);
     private static readonly ArrayPool<byte> _bytePool = ArrayPool<byte>.Shared;
     /// <summary>
@@ -113,6 +113,8 @@ public static class TextFileReader
     {
         if (!File.Exists(file))
             return new OperResult<LogData[]>("The file path is invalid");
+        if (lineCount <= 0)
+            return new OperResult<LogData[]>() { Content = [] };
 
         var fileLock = _fileLocks.GetOrAdd(file, static _ => new object());
         lock (fileLock)
@@ -121,7 +123,8 @@ public static class TextFileReader
             {
                 var fileInfo = new FileInfo(file);
                 var length = fileInfo.Length;
-                if (_cache.TryGetValue((file, logLevel), out var cachedData))
+                var cacheKey = (file, logLevel, lineCount);
+                if (_cache.TryGetValue(cacheKey, out var cachedData))
                 {
                     if (cachedData != null && cachedData.Length == length)
                     {
@@ -129,14 +132,14 @@ public static class TextFileReader
                     }
                     else
                     {
-                        _cache.TryRemove((file, logLevel));
+                        _cache.TryRemove(cacheKey);
                     }
                 }
 
                 using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 4096, FileOptions.RandomAccess);
                 var result = ReadLogsInverse(fs, logLevel, lineCount, length);
 
-                _cache.TryAdd((file, logLevel), new LogDataCache
+                _cache.TryAdd(cacheKey, new LogDataCache
                 {
                     LogDatas = result,
                     Length = length,
@@ -272,9 +275,13 @@ public static class TextFileReader
         if (p3 >= 0)
             p3 += p2 + 1;
 
-        int p4 = line.Slice(p3 + 1).IndexOf('\t');
-        if (p4 >= 0)
-            p4 += p3 + 1;
+        int p4 = -1;
+        if (p3 >= 0)
+        {
+            p4 = line.Slice(p3 + 1).IndexOf('\t');
+            if (p4 >= 0)
+                p4 += p3 + 1;
+        }
 
         ReadOnlySpan<char> timeSpan = line.Slice(0, p1);
         ReadOnlySpan<char> levelSpan = line.Slice(p1 + 1, p2 - p1 - 1);

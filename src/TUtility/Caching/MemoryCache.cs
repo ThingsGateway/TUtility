@@ -461,17 +461,14 @@ public class MemoryCache : SafetyDestructionDisposableObject
         if (tx != null /*&& tx.Period == 60_000*/) tx.Period = Period * 1000;
 
         var dic = _cache;
-        if (_count == 0 && !dic.IsEmpty) return;
+        if (_count == 0 && dic.IsEmpty) return;
 
         // 过期时间升序，用于缓存满以后删除
         var slist = new SortedList<Int64, IList<String>>();
         // 超出个数
-        var exceed = true;
-        if (Capacity <= 0 || _count <= Capacity) exceed = false;
+        var collectLru = Capacity > 0 && _count > Capacity;
 
-        // 60分钟之内过期的数据，进入LRU淘汰
         var now = Runtime.TickCount64;
-        var exp = now + 3600_000;
         var k = 0;
 
         // 这里先计算，性能很重要
@@ -486,8 +483,8 @@ public class MemoryCache : SafetyDestructionDisposableObject
             {
                 k++;
 
-                // 超出个数，且1小时内过期的数据，进入LRU淘汰
-                if (exceed && ci.ExpiredTime < exp)
+                // 超出容量时，所有未过期项都参与 LRU 淘汰，包含永久项。
+                if (collectLru)
                 {
                     if (!slist.TryGetValue(ci.VisitTime, out var ss))
                         slist.Add(ci.VisitTime, ss = []);
@@ -498,10 +495,24 @@ public class MemoryCache : SafetyDestructionDisposableObject
         }
 
         // 如果满了，删除前面
-        if (exceed && slist.Count > 0 && _count - toDels.Count > Capacity)
+        if (Capacity > 0 && k > Capacity)
         {
+            if (slist.Count == 0)
+            {
+                foreach (var item in dic)
+                {
+                    var ci = item.Value;
+                    if (ci.ExpiredTime <= now) continue;
+
+                    if (!slist.TryGetValue(ci.VisitTime, out var ss))
+                        slist.Add(ci.VisitTime, ss = []);
+
+                    ss.Add(item.Key);
+                }
+            }
+
             // 从lru列表中删除最先将要过期的数据
-            var over = _count - toDels.Count - Capacity;
+            var over = k - Capacity;
             for (var i = 0; i < slist.Count && over > 0; i++)
             {
                 var ss = slist.Values[i];
@@ -519,7 +530,7 @@ public class MemoryCache : SafetyDestructionDisposableObject
             }
 
 #pragma warning disable CT0003 // String contains placeholders but is not interpolated
-            XTrace.Write(string.Format("[{0}] full, {1:n0}>{2:n0}, deleted [{3:n0}] items", Name, _count, Capacity, toDels.Count), LogLevel.Debug);
+            XTrace.Write(string.Format("[{0}] full, {1:n0}>{2:n0}, deleted [{3:n0}] items", Name, k, Capacity, toDels.Count), LogLevel.Debug);
 #pragma warning restore CT0003 // String contains placeholders but is not interpolated
         }
 

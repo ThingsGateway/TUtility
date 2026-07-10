@@ -47,6 +47,23 @@ public class CodeReviewFixTests2
         timer.Dispose();
     }
 
+    [Fact]
+    public async Task TimerX_PeriodMinusOne_ShouldExecuteOnlyOnce()
+    {
+        var called = 0;
+        using var signal = new ManualResetEventSlim(false);
+        using var timer = new TimerX(_ =>
+        {
+            Interlocked.Increment(ref called);
+            signal.Set();
+        }, null, 10, -1, $"once-{Guid.NewGuid():N}");
+
+        Assert.True(signal.Wait(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
+        await Task.Delay(150, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, Volatile.Read(ref called));
+    }
+
     #endregion
 
     #region C3: ReflectHelper.GetMethods paramCount=-1

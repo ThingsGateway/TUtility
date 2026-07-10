@@ -98,7 +98,7 @@ public static class SystemTextJsonExtension
     /// <returns>反序列化后的对象。</returns>
     public static T? FromSystemTextJsonString<T>(this ReadOnlySpan<byte> json, JsonSerializerOptions? options = null)
     {
-        return (T)SystemTextJsonService.FromSystemTextJsonString(json, typeof(T), options);
+        return (T?)SystemTextJsonService.FromSystemTextJsonString(json, typeof(T), options);
     }
     /// <summary>
     /// 反序列化

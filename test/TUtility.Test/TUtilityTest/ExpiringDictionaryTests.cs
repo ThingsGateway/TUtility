@@ -113,6 +113,32 @@ public class ExpiringDictionaryTests : IDisposable
         Assert.False(result);
     }
 
+    [Fact]
+    public void TryRemove_WhenTryDisposeFalse_ShouldNotDisposeValue()
+    {
+        var disposed = false;
+        var disposable = new DisposableTest(() => disposed = true);
+
+        using var dict = new ExpiringDictionary<string, DisposableTest>(expire: 60, tryDispose: false);
+        dict.TryAdd("key", disposable);
+        dict.TryRemove("key");
+
+        Assert.False(disposed);
+    }
+
+    [Fact]
+    public void TryRemove_WhenTryDisposeTrue_ShouldDisposeValue()
+    {
+        var disposed = false;
+        var disposable = new DisposableTest(() => disposed = true);
+
+        using var dict = new ExpiringDictionary<string, DisposableTest>(expire: 60, tryDispose: true);
+        dict.TryAdd("key", disposable);
+        dict.TryRemove("key");
+
+        Assert.True(disposed);
+    }
+
     #endregion
 
     #region AddOrUpdate
@@ -155,6 +181,17 @@ public class ExpiringDictionaryTests : IDisposable
         _dict.AddOrUpdate("key", 0, (k, v) => v + 1);
         var value = _dict.AddOrUpdate("key", 0, (k, v) => v + 1);
         Assert.Equal(3, value);
+    }
+
+    [Fact]
+    public void AddOrUpdate_Concurrent_ShouldUpdateAtomically()
+    {
+        using var dict = new ExpiringDictionary<string, int>(expire: 60);
+
+        Parallel.For(0, 200, _ => dict.AddOrUpdate("key", 1, (_, value) => value + 1));
+
+        Assert.True(dict.TryGetValue("key", out var value));
+        Assert.Equal(200, value);
     }
 
     #endregion
@@ -248,6 +285,89 @@ public class ExpiringDictionaryTests : IDisposable
         }
 
         Assert.True(disposed);
+    }
+
+    [Fact]
+    public async Task AddOrUpdate_WhenDisposingOldValue_ShouldNotHoldGate()
+    {
+        using var dict = new ExpiringDictionary<string, object>(expire: 60, tryDispose: true);
+        var disposable = new DisposableTest(() => dict.TryAdd("from-dispose", new object()));
+        dict.TryAdd("key", disposable);
+
+        var task = Task.Run(() => dict.AddOrUpdate("key", new object(), (_, _) => new object()), TestContext.Current.CancellationToken);
+        await task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        Assert.True(dict.ContainsKey("from-dispose"));
+    }
+
+    [Fact]
+    public async Task AddOrUpdate_ReentrantFactory_ShouldNotDeadlock()
+    {
+        using var dict = new ExpiringDictionary<string, int>(expire: 60);
+        dict.TryAdd("key", 1);
+
+        var task = Task.Run(() => dict.AddOrUpdate("key", 0, (_, value) =>
+        {
+            dict.TryAdd("other", 2);
+            return value + 1;
+        }), TestContext.Current.CancellationToken);
+        var result = await task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, result);
+        Assert.True(dict.ContainsKey("other"));
+    }
+
+    [Fact]
+    public void GetOrAdd_Concurrent_ShouldCallFactoryOnce()
+    {
+        using var dict = new ExpiringDictionary<string, string>(expire: 60);
+        var calls = 0;
+
+        Parallel.For(0, 20, _ =>
+        {
+            var value = dict.GetOrAdd("key", _ =>
+            {
+                Interlocked.Increment(ref calls);
+                Thread.Sleep(20);
+                return "value";
+            });
+
+            Assert.Equal("value", value);
+        });
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task GetOrAdd_AsyncConcurrent_ShouldCallFactoryOnce()
+    {
+        using var dict = new ExpiringDictionary<string, string>(expire: 60);
+        var calls = 0;
+
+        var tasks = Enumerable.Range(0, 20).Select(_ => dict.GetOrAdd("key", async _ =>
+        {
+            Interlocked.Increment(ref calls);
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+            return "value";
+        }));
+
+        var values = await Task.WhenAll(tasks);
+
+        Assert.All(values, value => Assert.Equal("value", value));
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task GetOrAdd_ReentrantDifferentKey_ShouldNotDeadlock()
+    {
+        using var dict = new ExpiringDictionary<Type, string>(expire: 60);
+
+        var task = Task.Run(() => dict.GetOrAdd(typeof(string), _ =>
+            dict.GetOrAdd(typeof(object), _ => "base") + "-child"), TestContext.Current.CancellationToken);
+
+        var value = await task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        Assert.Equal("base-child", value);
     }
 
     private class DisposableTest : IDisposable

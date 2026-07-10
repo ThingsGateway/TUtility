@@ -13,6 +13,7 @@
 
 using System.Security.Cryptography;
 using System.Text;
+using System.Collections.Concurrent;
 using TUtility.Json.Extension;
 using TUtility.StringExtension;
 
@@ -107,6 +108,10 @@ public class JwtBuilder
         var now = Runtime.UtcNow.ToLocalTime().DateTime;
 
         var dic = payload.ToDictionary();
+        foreach (var item in Items)
+        {
+            if (!dic.ContainsKey(item.Key)) dic[item.Key] = item.Value;
+        }
         if (!dic.ContainsKey("iss") && !Issuer.IsNullOrEmpty()) dic["iss"] = Issuer;
         if (!dic.ContainsKey("sub") && !Subject.IsNullOrEmpty()) dic["sub"] = Subject;
         if (!dic.ContainsKey("aud") && !Audience.IsNullOrEmpty()) dic["aud"] = Audience;
@@ -158,31 +163,9 @@ public class JwtBuilder
     /// <returns></returns>
     public String[]? Parse(String token)
     {
-        var ts = token.Split('.');
-        if (ts.Length != 3) return null;
+        if (!TryParseToken(token, out var ts, out var header, out var body)) return null;
 
-        // 头部
-        var header = ts[0].ToBase64().ToStr().DecodeJson();
-        if (header == null) return null;
-
-        if (header.TryGetValue("alg", out var alg) && alg != null) Algorithm = alg + "";
-        if (header.TryGetValue("typ", out var typ)) Type = typ + "";
-
-        // 主体
-        var body = ts[1].ToBase64().ToStr().DecodeJson();
-        if (body != null)
-        {
-            Items = body;
-
-            if (body.TryGetValue("iss", out var value)) Issuer = value + "";
-            if (body.TryGetValue("sub", out value)) Subject = value + "";
-            if (body.TryGetValue("aud", out value)) Audience = value + "";
-            if (body.TryGetValue("exp", out value)) Expire = value.ToDateTime().ToLocalTime();
-            if (body.TryGetValue("nbf", out value)) NotBefore = value.ToDateTime().ToLocalTime();
-            if (body.TryGetValue("iat", out value)) IssuedAt = value.ToDateTime().ToLocalTime();
-            if (body.TryGetValue("jti", out value)) Id = value + "";
-        }
-
+        ApplyParsedToken(header, body);
         return ts;
     }
 
@@ -194,75 +177,117 @@ public class JwtBuilder
     {
         message = "JWT格式不正确";
 
-        //if (Secret.IsNullOrEmpty()) throw new ArgumentNullException(nameof(Secret));
+        if (!TryParseToken(token, out var ts, out var header, out var body)) return false;
 
-        var ts = Parse(token);
-        if (ts == null) return false;
+        var algorithm = header.TryGetValue("alg", out var alg) && alg != null ? alg + "" : Algorithm;
+        var expire = Expire;
+        var notBefore = NotBefore;
+        if (body.TryGetValue("exp", out var value)) expire = value.ToDateTime().ToLocalTime();
+        if (body.TryGetValue("nbf", out value)) notBefore = value.ToDateTime().ToLocalTime();
 
-        // 验证关键字段
-        var now = Runtime.UtcNow.ToLocalTime().DateTime;
-        if (Expire.Year > 2000 && Expire < now)
-        {
-            message = "令牌已过期";
-            return false;
-        }
-        if (NotBefore.Year > 2000 && now < NotBefore)
-        {
-            message = "令牌未生效";
-            return false;
-        }
         if (Secret.IsNullOrEmpty())
         {
             message = "未设置密钥";
             return false;
         }
 
-        message = null;
-
         // 验证签名
         var data = $"{ts[0]}.{ts[1]}".GetBytes();
-        //switch (Algorithm)
-        //{
-        //    case "RS256": return RSAHelper.VerifySha256(data, Secret, ts[2].ToBase64());
-        //    case "RS384": return RSAHelper.VerifySha384(data, Secret, ts[2].ToBase64());
-        //    case "RS512": return RSAHelper.VerifySha512(data, Secret, ts[2].ToBase64());
-        //    case "ES256": return ECDsaHelper.VerifySha256(data, Secret, ts[2].ToBase64());
-        //    case "ES384": return ECDsaHelper.VerifySha384(data, Secret, ts[2].ToBase64());
-        //    case "ES512": return ECDsaHelper.VerifySha512(data, Secret, ts[2].ToBase64());
-        //}
 
-        //var sec = Secret.GetBytes();
-        //var sign = Algorithm switch
-        //{
-        //    "HS256" => data.SHA256(sec),
-        //    "HS384" => data.SHA384(sec),
-        //    "HS512" => data.SHA512(sec),
-        //    _ => throw new InvalidOperationException($"Unsupported algorithm [{alg}]"),
-        //};
-        //return sign.ToUrlBase64() == ts[2];
-
-        if (_decodes.TryGetValue(Algorithm, out var dec))
+        if (_decodes.TryGetValue(algorithm, out var dec))
         {
-            if (dec != null) return dec(data, Secret, ts[2].ToBase64());
-
-            // 没有验证算法，对比签名
-            if (_encodes.TryGetValue(Algorithm, out var enc) && enc != null)
+            Boolean verified;
+            if (dec != null)
+            {
+                verified = dec(data, Secret, ts[2].ToBase64());
+            }
+            else if (_encodes.TryGetValue(algorithm, out var enc) && enc != null)
             {
                 var expected = enc(data, Secret).ToUrlBase64();
                 var actual = ts[2];
                 if (expected.Length != actual.Length) { message = "Signature length mismatch"; return false; }
-                return CryptographicOperations.FixedTimeEquals(
+                verified = CryptographicOperations.FixedTimeEquals(
                     Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(actual));
             }
+            else
+            {
+                throw new InvalidOperationException($"Unsupported algorithm [{algorithm}]");
+            }
+
+            if (!verified)
+            {
+                message = "Signature mismatch";
+                return false;
+            }
+        }
+        else
+        {
+            throw new InvalidOperationException($"Unsupported algorithm [{algorithm}]");
         }
 
-        throw new InvalidOperationException($"Unsupported algorithm [{Algorithm}]");
+        var now = Runtime.UtcNow.ToLocalTime().DateTime;
+        if (expire.Year > 2000 && expire < now)
+        {
+            message = "令牌已过期";
+            return false;
+        }
+        if (notBefore.Year > 2000 && now < notBefore)
+        {
+            message = "令牌未生效";
+            return false;
+        }
+
+        ApplyParsedToken(header, body);
+        message = null;
+        return true;
+    }
+
+    private static Boolean TryParseToken(String token, [NotNullWhen(true)] out String[]? parts, [NotNullWhen(true)] out IDictionary<string, object?>? header, [NotNullWhen(true)] out IDictionary<string, object?>? body)
+    {
+        parts = null;
+        header = null;
+        body = null;
+
+        try
+        {
+            var ts = token.Split('.');
+            if (ts.Length != 3) return false;
+
+            var parsedHeader = ts[0].ToBase64().ToStr().DecodeJson();
+            var parsedBody = ts[1].ToBase64().ToStr().DecodeJson();
+            if (parsedHeader == null || parsedBody == null) return false;
+
+            parts = ts;
+            header = parsedHeader;
+            body = parsedBody;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void ApplyParsedToken(IDictionary<string, object?> header, IDictionary<string, object?> body)
+    {
+        if (header.TryGetValue("alg", out var alg) && alg != null) Algorithm = alg + "";
+        if (header.TryGetValue("typ", out var typ)) Type = typ + "";
+
+        Items = body;
+
+        if (body.TryGetValue("iss", out var value)) Issuer = value + "";
+        if (body.TryGetValue("sub", out value)) Subject = value + "";
+        if (body.TryGetValue("aud", out value)) Audience = value + "";
+        if (body.TryGetValue("exp", out value)) Expire = value.ToDateTime().ToLocalTime();
+        if (body.TryGetValue("nbf", out value)) NotBefore = value.ToDateTime().ToLocalTime();
+        if (body.TryGetValue("iat", out value)) IssuedAt = value.ToDateTime().ToLocalTime();
+        if (body.TryGetValue("jti", out value)) Id = value + "";
     }
     #endregion
 
     #region 算法管理
-    private static readonly Dictionary<String, JwtEncodeDelegate> _encodes = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<String, JwtDecodeDelegate?> _decodes = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<String, JwtEncodeDelegate> _encodes = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<String, JwtDecodeDelegate?> _decodes = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>注册算法的编解码实现</summary>
     /// <param name="algorithm"></param>

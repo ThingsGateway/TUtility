@@ -448,13 +448,12 @@ public class MemoryCache<TKey, TValue> : SafetyDestructionDisposableObject where
         if (tx != null) tx.Period = Period * 1000;
 
         var dic = _cache;
-        if (_count == 0 && !dic.IsEmpty) return;
+        if (_count == 0 && dic.IsEmpty) return;
 
         var slist = new SortedList<Int64, IList<TKey>>();
-        var exceed = Capacity <= 0 || _count > Capacity;
+        var collectLru = Capacity > 0 && _count > Capacity;
 
         var now = Runtime.TickCount64;
-        var exp = now + 3600_000;
         var k = 0;
 
         var toDels = new List<TKey>();
@@ -467,7 +466,7 @@ public class MemoryCache<TKey, TValue> : SafetyDestructionDisposableObject where
             {
                 k++;
 
-                if (exceed && ci.ExpiredTime < exp)
+                if (collectLru)
                 {
                     if (!slist.TryGetValue(ci.VisitTime, out var ss))
                         slist.Add(ci.VisitTime, ss = []);
@@ -477,9 +476,23 @@ public class MemoryCache<TKey, TValue> : SafetyDestructionDisposableObject where
             }
         }
 
-        if (exceed && slist.Count > 0 && _count - toDels.Count > Capacity)
+        if (Capacity > 0 && k > Capacity)
         {
-            var over = _count - toDels.Count - Capacity;
+            if (slist.Count == 0)
+            {
+                foreach (var item in dic)
+                {
+                    var ci = item.Value;
+                    if (ci.ExpiredTime <= now) continue;
+
+                    if (!slist.TryGetValue(ci.VisitTime, out var ss))
+                        slist.Add(ci.VisitTime, ss = []);
+
+                    ss.Add(item.Key);
+                }
+            }
+
+            var over = k - Capacity;
             for (var i = 0; i < slist.Count && over > 0; i++)
             {
                 var ss = slist.Values[i];
@@ -496,7 +509,7 @@ public class MemoryCache<TKey, TValue> : SafetyDestructionDisposableObject where
                 }
             }
 
-            XTrace.Write(string.Format("[{0}] full, {1:n0}>{2:n0}, deleted [{3:n0}] items", Name, _count, Capacity, toDels.Count), LogLevel.Debug);
+            XTrace.Write(string.Format("[{0}] full, {1:n0}>{2:n0}, deleted [{3:n0}] items", Name, k, Capacity, toDels.Count), LogLevel.Debug);
         }
 
         foreach (var item in toDels)

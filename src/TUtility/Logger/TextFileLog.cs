@@ -113,6 +113,8 @@ public class TextFileLog : Logger
     #region 内部方法
     private StreamWriter? LogWriter;
     private String? CurrentLogFile;
+    private String? _cachedLogBaseFile;
+    private String? _cachedLogFile;
     private Int32 _logFileError;
 
     /// <summary>初始化日志记录文件</summary>
@@ -151,6 +153,26 @@ public class TextFileLog : Logger
 
         var maxBytes = MaxMegabytes * 1024L * 1024L;
 
+        if (!String.Equals(_cachedLogBaseFile, baseFile, StringComparison.OrdinalIgnoreCase))
+        {
+            _cachedLogBaseFile = baseFile;
+            _cachedLogFile = null;
+        }
+
+        if (!String.IsNullOrEmpty(_cachedLogFile))
+        {
+            try
+            {
+                if (File.Exists(_cachedLogFile) && new FileInfo(_cachedLogFile).Length < maxBytes)
+                    return _cachedLogFile;
+            }
+            catch
+            {
+            }
+
+            _cachedLogFile = null;
+        }
+
         string? latestFile = null;
         long latestLen = 0;
         DateTime latestTime = DateTime.MinValue;
@@ -179,7 +201,10 @@ public class TextFileLog : Logger
             {
                 latestLen = new FileInfo(latestFile).Length;
                 if (latestLen < maxBytes)
+                {
+                    _cachedLogFile = latestFile;
                     return latestFile;
+                }
             }
             catch { }
         }
@@ -206,7 +231,10 @@ public class TextFileLog : Logger
 
             var nextFile = sb.ToString();
             if (!File.Exists(nextFile))
+            {
+                _cachedLogFile = nextFile;
                 return nextFile;
+            }
         }
 
         return null;

@@ -26,20 +26,20 @@ public static class QueryableExtensions
     public static PagedList<T2> ToPagedList<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T, T2>(this IEnumerable<T> list, BasePageInput basePageInput, Func<T, T2> selector, int? count = null)
     {
 
-        int pageIndex = basePageInput.Current;
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(basePageInput);
+
+        int pageIndex = Math.Max(1, basePageInput.Current);
         int pageSize = basePageInput.Size;
-#pragma warning disable CA1851 // "IEnumerable"集合可能的多个枚举
-        var num = count ?? (list is ICollection<T> values ? values.Count : list.Count());
-        if (pageSize <= 0) pageSize = num;
-        var pageCount = (double)num / pageSize;
+        var source = list as ICollection<T> ?? list.ToList();
+        var num = count ?? source.Count;
+        if (pageSize <= 0) pageSize = num > 0 ? num : 1;
+        var pageCount = num == 0 ? 0 : (double)num / pageSize;
         int pageCountResult = (int)Math.Ceiling(pageCount);
 
-        var result = list.Sort(basePageInput.SortField);
-#pragma warning restore CA1851 // "IEnumerable"集合可能的多个枚举
-        if (pageCountResult >= pageIndex)
-        {
-            result = result.Skip((pageIndex - 1) * pageSize).Take(pageSize);
-        }
+        var result = pageCountResult == 0 || pageIndex > pageCountResult
+            ? Enumerable.Empty<T>()
+            : source.Sort(basePageInput.SortField).Skip((pageIndex - 1) * pageSize).Take(pageSize);
         var records = selector == null ? result.Cast<T2>().ToList() : result.Select(selector).ToList();
         return new PagedList<T2>
         {
@@ -64,20 +64,20 @@ public static class QueryableExtensions
     public static PagedList<T> ToPagedList<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(this IEnumerable<T> list, BasePageInput basePageInput, int? count = null)
     {
 
-        int pageIndex = basePageInput.Current;
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(basePageInput);
+
+        int pageIndex = Math.Max(1, basePageInput.Current);
         int pageSize = basePageInput.Size;
-#pragma warning disable CA1851 // "IEnumerable"集合可能的多个枚举
-        var num = count ?? (list is ICollection<T> values ? values.Count : list.Count());
-        if (pageSize <= 0) pageSize = num;
-        var pageCount = (double)num / pageSize;
+        var source = list as ICollection<T> ?? list.ToList();
+        var num = count ?? source.Count;
+        if (pageSize <= 0) pageSize = num > 0 ? num : 1;
+        var pageCount = num == 0 ? 0 : (double)num / pageSize;
         int pageCountResult = (int)Math.Ceiling(pageCount);
 
-        var result = list.Sort(basePageInput.SortField);
-#pragma warning restore CA1851 // "IEnumerable"集合可能的多个枚举
-        if (pageCountResult >= pageIndex)
-        {
-            result = result.Skip((pageIndex - 1) * pageSize).Take(pageSize);
-        }
+        var result = pageCountResult == 0 || pageIndex > pageCountResult
+            ? Enumerable.Empty<T>()
+            : source.Sort(basePageInput.SortField).Skip((pageIndex - 1) * pageSize).Take(pageSize);
         var records = result.ToList();
         return new PagedList<T>
         {

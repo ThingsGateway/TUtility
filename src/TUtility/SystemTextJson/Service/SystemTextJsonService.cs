@@ -48,7 +48,7 @@ public class SystemTextJsonService
         lock (_optionsCache)
         {
             if (_optionsCache.TryGetValue(key, out var options))
-                return options;
+                return new JsonSerializerOptions(options);
 
             options = CreateBaseOptions();
             options.WriteIndented = writeIndented;
@@ -57,8 +57,9 @@ public class SystemTextJsonService
                 : JsonIgnoreCondition.Never;
             options.PropertyNamingPolicy = camelCase ? JsonNamingPolicy.CamelCase : null;
             options.PropertyNameCaseInsensitive = true;
+            options.MakeReadOnly();
             _optionsCache[key] = options;
-            return options;
+            return new JsonSerializerOptions(options);
         }
     }
 
@@ -194,9 +195,11 @@ public class SystemTextJsonService
     /// <param name="jsonSerializerContext">JSON 序列化上下文。</param>
     public static void AddDefaultResolver(JsonSerializerContext jsonSerializerContext)
     {
+        ArgumentNullException.ThrowIfNull(jsonSerializerContext);
+
         for (int i = 0; i < _addedResolvers.Count; i++)
         {
-            if (ReferenceEquals(_addedResolvers[i], jsonSerializerContext) || _addedResolvers[i].GetType() == _addedResolvers.GetType())
+            if (ReferenceEquals(_addedResolvers[i], jsonSerializerContext) || _addedResolvers[i].GetType() == jsonSerializerContext.GetType())
                 return;
         }
         _addedResolvers.Add(jsonSerializerContext);

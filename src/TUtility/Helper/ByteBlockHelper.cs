@@ -531,21 +531,9 @@ where TWriter : IByteBlockWriter
     /// <returns>写入的字节数。</returns>
     public static int WriteNormalString(this Span<byte> span, string value, Encoding? encoding = null)
     {
+        ArgumentNullException.ThrowIfNull(value);
+
         encoding ??= Encoding.UTF8;
-        var maxSize = encoding.GetMaxByteCount(value.Length);
-        var chars = value.AsSpan();
-
-        unsafe
-        {
-            fixed (char* p = &chars[0])
-            {
-                fixed (byte* p1 = &span[0])
-                {
-                    var len = encoding.GetBytes(p, chars.Length, p1, maxSize);
-                    return len;
-                }
-            }
-        }
-
+        return encoding.GetBytes(value.AsSpan(), span);
     }
 }

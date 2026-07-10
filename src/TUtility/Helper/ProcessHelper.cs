@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using TouchSocket.Core;
@@ -14,6 +15,7 @@ namespace TUtility.Extension;
 public static class ProcessHelper
 {
     private static int? processId;
+    private static Encoding? _defaultOutputEncoding;
     /// <summary>
     /// 获取当前进程 ID。
     /// </summary>
@@ -446,6 +448,8 @@ public static class ProcessHelper
         {
             if (XTrace.Log.LogLevel <= LogLevel.Debug) XTrace.Write($"Execute {cmd} {arguments}", LogLevel.Debug);
 
+            outputEncoding ??= GetDefaultOutputEncoding();
+
             var psi = new ProcessStartInfo(cmd, arguments ?? String.Empty)
             {
                 // UseShellExecute 必须 false，以便于后续重定向输出流
@@ -453,11 +457,15 @@ public static class ProcessHelper
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden,
                 RedirectStandardOutput = true,
+                RedirectStandardError = true,
                 StandardOutputEncoding = outputEncoding,
                 StandardErrorEncoding = outputEncoding,
             };
             using var process = Process.Start(psi);
             if (process == null) return null;
+
+            var outputTask = process.StandardOutput.ReadToEndAsync();
+            var errorTask = process.StandardError.ReadToEndAsync();
 
             if (msWait > 0 && !process.WaitForExit(msWait))
             {
@@ -466,11 +474,17 @@ public static class ProcessHelper
 #else
                 process.Kill();
 #endif
+                try { process.WaitForExit(); } catch { }
                 return null;
             }
+            else if (msWait <= 0)
+            {
+                process.WaitForExit();
+            }
 
-            var rs = process.StandardOutput.ReadToEnd();
-            if (string.IsNullOrEmpty(rs) && returnError) rs = process.StandardError.ReadToEnd();
+            var rs = outputTask.GetAwaiter().GetResult();
+            var error = errorTask.GetAwaiter().GetResult();
+            if (string.IsNullOrEmpty(rs) && returnError) rs = error;
 
             return rs;
         }
@@ -479,6 +493,33 @@ public static class ProcessHelper
             if (XTrace.Log.LogLevel <= LogLevel.Debug) XTrace.Log.Error(ex.Message);
             return null;
         }
+    }
+
+    private static Encoding GetDefaultOutputEncoding()
+    {
+        var encoding = Volatile.Read(ref _defaultOutputEncoding);
+        if (encoding != null) return encoding;
+
+        encoding = CreateDefaultOutputEncoding();
+        Volatile.Write(ref _defaultOutputEncoding, encoding);
+        return encoding;
+    }
+
+    private static Encoding CreateDefaultOutputEncoding()
+    {
+        if (!Runtime.Windows) return Encoding.UTF8;
+
+        try
+        {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            var codePage = CultureInfo.CurrentCulture.TextInfo.OEMCodePage;
+            if (codePage > 0) return Encoding.GetEncoding(codePage);
+        }
+        catch
+        {
+        }
+
+        return Console.OutputEncoding;
     }
     #endregion
 

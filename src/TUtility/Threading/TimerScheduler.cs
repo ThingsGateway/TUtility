@@ -172,7 +172,7 @@ public class TimerScheduler : IDisposable
             if (Timers.Contains(timer)) return;
             Timers.Add(timer);
 
-            if (timer.Crons == null)
+            if (timer.Crons == null && timer.Period > 0)
             {
                 minPeriod = Math.Min(minPeriod, timer.Period);
             }

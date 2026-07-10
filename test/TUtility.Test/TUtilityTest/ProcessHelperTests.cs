@@ -71,6 +71,34 @@ namespace TUtility.Test.CommonTest
         }
 
         [Fact]
+        public void Execute_ReturnError_ShouldReadStandardError()
+        {
+            var output = ProcessHelper.Execute(
+                OperatingSystem.IsWindows() ? "cmd" : "/bin/sh",
+                OperatingSystem.IsWindows() ? "/c echo expected-error 1>&2" : "-c \"echo expected-error >&2\"",
+                2000,
+                returnError: true);
+
+            Assert.NotNull(output);
+            Assert.Contains("expected-error", output);
+        }
+
+        [Fact]
+        public void Execute_LargeOutput_ShouldNotDeadlock()
+        {
+            var output = ProcessHelper.Execute(
+                OperatingSystem.IsWindows() ? "cmd" : "/bin/sh",
+                OperatingSystem.IsWindows()
+                    ? "/c for /L %i in (1,1,5000) do @echo 012345678901234567890123456789"
+                    : "-c \"i=0; while [ $i -lt 5000 ]; do echo 012345678901234567890123456789; i=$((i+1)); done\"",
+                5000);
+
+            Assert.NotNull(output);
+            Assert.True(output.Length > 64 * 1024);
+            Assert.Contains("012345678901234567890123456789", output);
+        }
+
+        [Fact]
         public void Execute_Timeout_KillsProcess()
         {
             // Arrange

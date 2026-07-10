@@ -117,15 +117,37 @@ public class QueryableExtensionsTests
     }
 
     [Fact]
-    public void ToPagedList_PageBeyondData_ShouldReturnAllRecords()
+    public void ToPagedList_PageBeyondData_ShouldReturnEmptyRecords()
     {
         var data = CreateTestData(5);
         var input = new BasePageInput { Current = 10, Size = 10 };
         var result = data.ToPagedList(input);
 
         Assert.Equal(5, result.Total);
-        // Implementation returns full list when page exceeds total pages
-        Assert.Equal(5, result.Records.Count());
+        Assert.Empty(result.Records);
+    }
+
+    [Fact]
+    public void ToPagedList_CurrentLessThanOne_ShouldNormalizeToFirstPage()
+    {
+        var data = CreateTestData(5);
+        var input = new BasePageInput { Current = 0, Size = 2 };
+        var result = data.ToPagedList(input);
+
+        Assert.Equal(1, result.Current);
+        Assert.Equal(2, result.Records.Count);
+    }
+
+    [Fact]
+    public void ToPagedList_EmptyDataAndZeroPageSize_ShouldNotThrow()
+    {
+        var data = new List<TestItem>();
+        var input = new BasePageInput { Current = 1, Size = 0 };
+        var result = data.ToPagedList(input);
+
+        Assert.Equal(0, result.Total);
+        Assert.Equal(0, result.Pages);
+        Assert.Empty(result.Records);
     }
 
     #endregion

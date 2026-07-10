@@ -472,6 +472,14 @@ public class TimerX : ITimerx
     /// <returns>返回下一次执行的间隔时间，不能小于等于0，否则定时器被销毁</returns>
     internal Int32 SetAndGetNextTime(int ms)
     {
+        if (Period < 0)
+        {
+            if (!hasSetNext) return Period;
+
+            var nextInterval = (Int32)(_nextTick - Runtime.TickCount64);
+            return nextInterval > 0 ? nextInterval : 1;
+        }
+
         int minPeriod = (Period == 1) ? ((Timers % 2 == 1) ? 0 : 1) : 1;
         int adjustedPeriod = Period - ms;
 
