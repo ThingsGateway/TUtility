@@ -64,6 +64,71 @@ public class CodeReviewFixTests2
         Assert.Equal(1, Volatile.Read(ref called));
     }
 
+    [Fact]
+    public void TimerX_PeriodicSchedule_ShouldCompensateDispatchLateness()
+    {
+        using var timer = new TimerX(_ => { }, null, 10000, 1000, $"drift-{Guid.NewGuid():N}");
+        var nextTickField = typeof(TimerX).GetField("_nextTick", BindingFlags.NonPublic | BindingFlags.Instance);
+        var setAndGetNextTime = typeof(TimerX).GetMethod("SetAndGetNextTime", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        Assert.NotNull(nextTickField);
+        Assert.NotNull(setAndGetNextTime);
+
+        var now = Runtime.TickCount64;
+        nextTickField.SetValue(timer, now - 200);
+
+        var interval = (Int32)setAndGetNextTime.Invoke(timer, [0])!;
+
+        Assert.InRange(interval, 700, 999);
+    }
+
+    [Fact]
+    public void TimerX_AbsoluteSchedule_ShouldUseConfiguredPeriod()
+    {
+        using var timer = new TimerX(_ => { }, null, DateTime.Now.AddSeconds(10), 1000, $"absolute-{Guid.NewGuid():N}");
+        var absolutelyNextField = typeof(TimerX).GetField("_AbsolutelyNext", BindingFlags.NonPublic | BindingFlags.Instance);
+        var setAndGetNextTime = typeof(TimerX).GetMethod("SetAndGetNextTime", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        Assert.NotNull(absolutelyNextField);
+        Assert.NotNull(setAndGetNextTime);
+
+        var now = timer.Scheduler.GetNow();
+        absolutelyNextField.SetValue(timer, now.AddMilliseconds(-200));
+
+        var interval = (Int32)setAndGetNextTime.Invoke(timer, [200])!;
+
+        Assert.InRange(interval, 700, 999);
+    }
+
+    [Fact]
+    public void TimerX_AbsolutelySetter_ShouldKeepExistingScheduleAsBase()
+    {
+        using var timer = new TimerX(_ => { }, null, 10000, 1000, $"absolute-setter-{Guid.NewGuid():N}");
+        var absolutelyNextField = typeof(TimerX).GetField("_AbsolutelyNext", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        Assert.NotNull(absolutelyNextField);
+
+        var nextTime = timer.NextTime;
+        timer.Absolutely = true;
+        var absolutelyNext = (DateTime)absolutelyNextField.GetValue(timer)!;
+
+        Assert.InRange(Math.Abs((absolutelyNext - nextTime).TotalMilliseconds), 0, 50);
+    }
+
+    [Fact]
+    public void TimerX_PeriodZero_ShouldStopInsteadOfLooping()
+    {
+        using var timer = new TimerX(_ => { }, null, 10000, 1000, $"zero-period-{Guid.NewGuid():N}");
+        var setAndGetNextTime = typeof(TimerX).GetMethod("SetAndGetNextTime", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        Assert.NotNull(setAndGetNextTime);
+
+        timer.Period = 0;
+        var interval = (Int32)setAndGetNextTime.Invoke(timer, [0])!;
+
+        Assert.Equal(-1, interval);
+    }
+
     #endregion
 
     #region C3: ReflectHelper.GetMethods paramCount=-1

@@ -2,7 +2,7 @@
 
 /// <summary>不可重入的定时器，支持Cron</summary>
 /// <remarks>
-/// <para>为了避免系统的Timer可重入的问题，差别在于本地调用完成后才开始计算时间间隔。这实际上也是经常用到的。</para>
+/// <para>为了避免系统的Timer可重入问题，周期定时按计划触发点递增，回调晚到不会累积到下一次计划时间。</para>
 /// <para>
 /// 因为挂载在静态列表上，必须从外部主动调用<see cref="IDisposable.Dispose"/>才能销毁定时器。
 /// 但是要注意GC回收定时器实例。
@@ -94,8 +94,19 @@ public class TimerX : ITimerx
     /// <summary>获取/设置 异步执行任务。默认false</summary>
     public Boolean Async { get; set; }
 
+    private Boolean _absolutely;
     /// <summary>获取/设置 绝对精确时间执行。默认false</summary>
-    public Boolean Absolutely { get; set; }
+    public Boolean Absolutely
+    {
+        get => _absolutely;
+        set
+        {
+            if (_absolutely == value) return;
+
+            _absolutely = value;
+            if (value && _crons == null) _AbsolutelyNext = NextTime;
+        }
+    }
 
     /// <summary>调用中</summary>
     public Boolean Calling { get; internal set; }
@@ -224,7 +235,7 @@ public class TimerX : ITimerx
     public TimerX(TimerCallback callback, Object? state, DateTime startTime, Int32 period, String? scheduler = null) : this(state, scheduler)
     {
         ArgumentNullException.ThrowIfNull(callback);
-        ArgumentOutOfRangeException.ThrowIfNegative(period);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, 0);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(startTime, DateTime.MinValue);
 
         TimerCallbackDelegate = callback;
@@ -251,7 +262,7 @@ public class TimerX : ITimerx
     public TimerX(Func<Object?, Task> callback, Object? state, DateTime startTime, Int32 period, String? scheduler = null) : this(state, scheduler)
     {
         ArgumentNullException.ThrowIfNull(callback);
-        ArgumentOutOfRangeException.ThrowIfNegative(period);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, 0);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(startTime, DateTime.MinValue);
 
         TaskDelegate = callback;
@@ -280,7 +291,7 @@ public class TimerX : ITimerx
     public TimerX(Func<Object?, ValueTask> callback, Object? state, DateTime startTime, Int32 period, String? scheduler = null) : this(state, scheduler)
     {
         ArgumentNullException.ThrowIfNull(callback);
-        ArgumentOutOfRangeException.ThrowIfNegative(period);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, 0);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(startTime, DateTime.MinValue);
 
         ValueTaskDelegate = callback;
@@ -447,13 +458,18 @@ public class TimerX : ITimerx
     {
         // 使用开机滴答来做定时调度，无惧时间回拨，每次修正时间基准
         var tick = Runtime.TickCount64;
-        _baseTime = Scheduler.GetNow().AddMilliseconds(-tick);
-        _nextTick = tick + ms;
+        SetNextTickAt(tick + ms, tick);
 
         //if (this.Scheduler.Name.StartsWith("IScheduledTask") && Period == 1 && IsAsyncTask)
         //{
         //    XTrace.WriteLine("定时器设置 _nextTick {0}", _nextTick);
         //}
+    }
+
+    private void SetNextTickAt(Int64 nextTick, Int64 tick)
+    {
+        _baseTime = Scheduler.GetNow().AddMilliseconds(-tick);
+        _nextTick = nextTick;
     }
 
     /// <summary>设置下一次运行时间</summary>
@@ -479,6 +495,7 @@ public class TimerX : ITimerx
             var nextInterval = (Int32)(_nextTick - Runtime.TickCount64);
             return nextInterval > 0 ? nextInterval : 1;
         }
+        if (Period == 0) return -1;
 
         int minPeriod = (Period == 1) ? ((Timers % 2 == 1) ? 0 : 1) : 1;
         int adjustedPeriod = Period - ms;
@@ -520,7 +537,7 @@ public class TimerX : ITimerx
             {
                 // 能够处理基准时间变大，但不能处理基准时间变小
                 next = _AbsolutelyNext;
-                while (next < now) next = next.AddMilliseconds(period);
+                while (next <= now) next = next.AddMilliseconds(Period);
             }
 
             // 即使基准时间改变，也不影响绝对时间定时器的执行时刻
@@ -532,7 +549,21 @@ public class TimerX : ITimerx
         }
         else
         {
-            SetNextTick(period);
+            if (Period <= 0)
+            {
+                SetNextTick(period);
+                return period;
+            }
+
+            var nextTick = _nextTick + Period;
+            if (nextTick <= nowTick)
+            {
+                var periodsBehind = ((nowTick - nextTick) / Period) + 1;
+                nextTick += periodsBehind * Period;
+            }
+
+            SetNextTickAt(nextTick, nowTick);
+            period = (Int32)(nextTick - nowTick);
 
             return period;
         }
