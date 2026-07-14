@@ -741,6 +741,9 @@ public static class ConvertHelper
 
         if (digitCount != 13 && digitCount != 10)
         {
+            var ms = DateTime.MinValue.ToUniversalTime().Subtract(DateTime.UnixEpoch).TotalMilliseconds;
+            if (timestamp == ms) return DateTime.MinValue;
+
             throw new ArgumentException("Data is not a valid timestamp format.");
         }
 
