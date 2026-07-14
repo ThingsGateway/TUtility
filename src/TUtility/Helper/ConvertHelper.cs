@@ -737,7 +737,7 @@ public static class ConvertHelper
         var timeStampDateTime = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var digitCount = (int)Math.Floor(Math.Log10(timestamp) + 1);
 
-        if(timestamp==0) return timeStampDateTime;
+        if (timestamp == 0) return timeStampDateTime;
 
         if (digitCount != 13 && digitCount != 10)
         {
