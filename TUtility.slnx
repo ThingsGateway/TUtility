@@ -1,4 +1,4 @@
-﻿<Solution>
+<Solution>
   <Folder Name="/src/">
     <Project Path="src/TUtility.App/TUtility.App.csproj" />
     <Project Path="src/TUtility/TUtility.csproj" />
@@ -10,7 +10,9 @@
     <Project Path="analyzer/TUtility.Analyzer/TUtility.Analyzer.csproj" />
     <Project Path="analyzer/TUtility.Generator/TUtility.Generator.csproj" />
   </Folder>
-  <Folder Name="/benchmark/" />
+  <Folder Name="/benchmark/">
+    <Project Path="benchmark/TUtility.Benchmark/TUtility.Benchmark.csproj" />
+  </Folder>
   <Folder Name="/props/">
     <File Path=".editorconfig" />
     <File Path=".gitignore" />

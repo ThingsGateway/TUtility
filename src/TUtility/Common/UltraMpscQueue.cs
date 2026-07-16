@@ -24,26 +24,36 @@ public sealed class UltraMpscQueue<T>
 {
     const int SegmentSize = 256;
 
+    /// <summary>
+    /// 保存固定容量的数据槽；对象外壳交由 GC 回收，底层数组继续使用共享数组池。
+    /// </summary>
     sealed class Segment
     {
         public readonly T[] Buffer;
-        public readonly int[] Sequence;
+
+        /// <summary>以零和一标识槽位是否发布，并提供生产者到消费者的内存屏障。</summary>
+        public readonly byte[] Sequence;
         public int WriteIndex;
         public int ReadIndex;
         public Segment? Next;
 
+        /// <summary>
+        /// 从共享数组池租用数据区和发布标记区。
+        /// </summary>
         public Segment()
         {
             Buffer = ArrayPool<T>.Shared.Rent(SegmentSize);
-            Sequence = ArrayPool<int>.Shared.Rent(SegmentSize);
-            for (int i = 0; i < SegmentSize; i++)
-                Sequence[i] = 0;
+            Sequence = ArrayPool<byte>.Shared.Rent(SegmentSize);
+            Array.Clear(Sequence, 0, SegmentSize);
         }
 
+        /// <summary>
+        /// 消费完成后归还底层数组，分段对象本身不复用以避免 ABA 与生产者热路径同步。
+        /// </summary>
         public void Return()
         {
             ArrayPool<T>.Shared.Return(Buffer, RuntimeHelpers.IsReferenceOrContainsReferences<T>());
-            ArrayPool<int>.Shared.Return(Sequence);
+            ArrayPool<byte>.Shared.Return(Sequence);
         }
     }
 
@@ -64,9 +74,6 @@ public sealed class UltraMpscQueue<T>
 #pragma warning restore CA1823
 #pragma warning restore CS0169
 
-    long _enqueueCount;
-    long _dequeueCount;
-
     /// <summary>
     /// 初始化 UltraMpscQueue 队列。
     /// </summary>
@@ -83,18 +90,15 @@ public sealed class UltraMpscQueue<T>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Enqueue(T item)
     {
-        Interlocked.Increment(ref _enqueueCount);
-
         while (true)
         {
             var tail = _tail;
-
             int index = Interlocked.Increment(ref tail.WriteIndex) - 1;
 
             if (index < SegmentSize)
             {
                 tail.Buffer[index] = item;
-                Volatile.Write(ref tail.Sequence[index], 1);
+                Volatile.Write(ref tail.Sequence[index], (byte)1);
                 return;
             }
 
@@ -105,6 +109,10 @@ public sealed class UltraMpscQueue<T>
                 if (Interlocked.CompareExchange(ref tail.Next, newSeg, null) == null)
                 {
                     Interlocked.CompareExchange(ref _tail, newSeg, tail);
+                }
+                else
+                {
+                    newSeg.Return();
                 }
             }
             else
@@ -157,15 +165,11 @@ public sealed class UltraMpscQueue<T>
                 return false;
             }
 
-            if (Interlocked.CompareExchange(ref head.ReadIndex, read + 1, read) == read)
-            {
-                item = head.Buffer[read];
-                head.Buffer[read] = default!;
-                Volatile.Write(ref head.Sequence[read], 0);
-
-                Interlocked.Increment(ref _dequeueCount);
-                return true;
-            }
+            head.ReadIndex = read + 1;
+            item = head.Buffer[read];
+            head.Buffer[read] = default!;
+            Volatile.Write(ref head.Sequence[read], (byte)0);
+            return true;
         }
     }
 
@@ -250,7 +254,7 @@ public sealed class UltraMpscQueue<T>
 
                 dst[count + i] = head.Buffer[read + i];
                 head.Buffer[read + i] = default!;
-                Volatile.Write(ref head.Sequence[read + i], 0);
+                Volatile.Write(ref head.Sequence[read + i], (byte)0);
                 actualCopy++;
             }
 
@@ -259,7 +263,6 @@ public sealed class UltraMpscQueue<T>
 
             head.ReadIndex += actualCopy;
             count += actualCopy;
-            Interlocked.Add(ref _dequeueCount, actualCopy);
         }
 
         return count;
@@ -317,7 +320,7 @@ public sealed class UltraMpscQueue<T>
 
                 dst[count + i] = head.Buffer[read + i];
                 head.Buffer[read + i] = default!;
-                Volatile.Write(ref head.Sequence[read + i], 0);
+                Volatile.Write(ref head.Sequence[read + i], (byte)0);
                 actualCopy++;
             }
 
@@ -326,7 +329,6 @@ public sealed class UltraMpscQueue<T>
 
             head.ReadIndex += actualCopy;
             count += actualCopy;
-            Interlocked.Add(ref _dequeueCount, actualCopy);
         }
 
         return count;
@@ -382,20 +384,44 @@ public sealed class UltraMpscQueue<T>
     }
 
     /// <summary>
-    /// 获取队列中的元素数量。
+    /// 获取遍历当前分段得到的队列元素估算数量。
     /// </summary>
+    /// <remarks>并发入队或出队期间结果可能发生变化，但读取不会在生产者路径制造全局计数热点。</remarks>
     public long Count
     {
         get
         {
-            long enq = Volatile.Read(ref _enqueueCount);
-            long deq = Volatile.Read(ref _dequeueCount);
-            return enq - deq;
+            long count = 0;
+            var segment = _head;
+            var tail = _tail;
+
+            while (segment != null)
+            {
+                int read = Math.Min(Volatile.Read(ref segment.ReadIndex), SegmentSize);
+                int write = Math.Min(Volatile.Read(ref segment.WriteIndex), SegmentSize);
+                if (write > read)
+                    count += write - read;
+
+                if (ReferenceEquals(segment, tail))
+                    break;
+
+                segment = Volatile.Read(ref segment.Next);
+            }
+
+            return count;
         }
     }
 
     /// <summary>
     /// 获取队列是否为空。
     /// </summary>
-    public bool IsEmpty => Count <= 0;
+    public bool IsEmpty
+    {
+        get
+        {
+            var head = _head;
+            return Volatile.Read(ref head.ReadIndex) >= Volatile.Read(ref head.WriteIndex)
+                && Volatile.Read(ref head.Next) == null;
+        }
+    }
 }

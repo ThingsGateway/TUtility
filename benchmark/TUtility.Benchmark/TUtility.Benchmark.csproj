@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 基准项目固定使用发布版运行时，避免调试优化干扰队列吞吐与分配结果。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <EnableAOT>false</EnableAOT>
+    <DisablePerfAnalyzer>true</DisablePerfAnalyzer>
+  </PropertyGroup>
+
+  <!-- BenchmarkDotNet 同时采集执行时间、GC 次数与托管内存分配。 -->
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+
+  <!-- 当前版本直接引用生产项目，旧版本作为冻结基线保存在本基准项目中。 -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TUtility\TUtility.csproj" />
+  </ItemGroup>
+
+</Project>

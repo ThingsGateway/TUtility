@@ -299,6 +299,37 @@ public class UltraMpscQueueTests
         Assert.False(queue.TryDequeue(out _));
     }
 
+    /// <summary>
+    /// 验证多个批次跨越分段边界时，底层数组归还并重新租用后仍保持顺序与发布状态正确。
+    /// </summary>
+    [Fact]
+    public void UltraMpscQueue_SegmentReuse_MultipleWavesRemainOrdered()
+    {
+        const int segmentSize = 256;
+        const int waveCount = 32;
+        const int itemsPerWave = segmentSize * 4;
+
+        var queue = new UltraMpscQueue<int>();
+
+        for (int wave = 0; wave < waveCount; wave++)
+        {
+            int firstValue = wave * itemsPerWave;
+            for (int i = 0; i < itemsPerWave; i++)
+            {
+                queue.Enqueue(firstValue + i);
+            }
+
+            for (int i = 0; i < itemsPerWave; i++)
+            {
+                Assert.True(queue.TryDequeue(out var item));
+                Assert.Equal(firstValue + i, item);
+            }
+
+            Assert.False(queue.TryDequeue(out _));
+            Assert.True(queue.IsEmpty);
+        }
+    }
+
     [Fact]
     public void UltraMpscQueue_StressTest_ManyProducers()
     {
