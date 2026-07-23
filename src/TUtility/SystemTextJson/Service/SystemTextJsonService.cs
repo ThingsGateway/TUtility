@@ -7,6 +7,7 @@
 //  使用文档：https://runtime.thingsgateway.cn/
 //  QQ群：605534569
 //------------------------------------------------------------------------------
+using System.Collections.Concurrent;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -21,6 +22,16 @@ namespace TUtility.Json.Extension;
 /// </summary>
 public class SystemTextJsonService
 {
+    /// <summary>
+    /// 复用生成缩进 JSON 的写入器，避免高频消息序列化反复创建写入器对象。
+    /// </summary>
+    private readonly ConcurrentBag<Utf8JsonWriter> _indentedWriterPool = new();
+
+    /// <summary>
+    /// 复用生成紧凑 JSON 的写入器，确保不同写入选项不会交叉使用。
+    /// </summary>
+    private readonly ConcurrentBag<Utf8JsonWriter> _noneIndentedWriterPool = new();
+
     /// <summary>
     /// 选项缓存。
     /// </summary>
@@ -363,7 +374,7 @@ public class SystemTextJsonService
     }
 
     /// <summary>
-    /// 序列化
+    /// 将对象序列化到调用方负责释放的池化字节块，并按缩进模式复用 JSON 写入器。
     /// </summary>
     [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "<Pending>")]
     [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling.", Justification = "<Pending>")]
@@ -381,20 +392,38 @@ public class SystemTextJsonService
     public ByteBlock ToSystemTextJsonUtf8Bytes(object item, bool indented = true, bool ignoreNull = true)
     {
         var options = ignoreNull ? indented ? IgnoreNullIndentedOptions : IgnoreNullNoneIndentedOptions : indented ? IndentedOptions : NoneIndentedOptions;
-
         var buffer = new ByteBlock(1024);
+        var writerPool = indented ? _indentedWriterPool : _noneIndentedWriterPool;
+        Utf8JsonWriter writer;
+        if (writerPool.TryTake(out var reusableWriter))
+        {
+            writer = reusableWriter;
+            writer.Reset(buffer);
+        }
+        else
+        {
+            writer = new Utf8JsonWriter(
+                buffer,
+                new JsonWriterOptions
+                {
+                    Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+                    Indented = indented
+                });
+        }
 
-        using var writer = new Utf8JsonWriter(
-            buffer,
-            new JsonWriterOptions
-            {
-                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-                Indented = indented
-            });
-
-        JsonSerializer.Serialize(writer, item, item?.GetType() ?? typeof(object), options);
-        writer.Flush();
-        return buffer;
+        try
+        {
+            JsonSerializer.Serialize(writer, item, item?.GetType() ?? typeof(object), options);
+            writer.Flush();
+            writerPool.Add(writer);
+            return buffer;
+        }
+        catch
+        {
+            writer.Dispose();
+            buffer.Dispose();
+            throw;
+        }
     }
 
     /// <summary>

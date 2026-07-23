@@ -112,6 +112,20 @@ public class SystemTextJsonTests
         Assert.Contains("\"Bytes\"", json);
     }
 
+    /// <summary>
+    /// 验证复用 JSON 写入器后，每个调用返回的字节块仍保持独立内容。
+    /// </summary>
+    [Fact]
+    public void ToSystemTextJsonUtf8Bytes_ReusedWriter_ShouldKeepPayloadsIndependent()
+    {
+        using var first = new TestData { Id = 1, Name = "First" }.ToSystemTextJsonUtf8Bytes(indented: false, ignoreNull: false);
+        using var second = new TestData { Id = 2, Name = "Second" }.ToSystemTextJsonUtf8Bytes(indented: false, ignoreNull: false);
+
+        Assert.Contains("\"First\"", first.ToString());
+        Assert.DoesNotContain("\"Second\"", first.ToString());
+        Assert.Contains("\"Second\"", second.ToString());
+    }
+
     #endregion
 
     #region LocalTimeConverter
