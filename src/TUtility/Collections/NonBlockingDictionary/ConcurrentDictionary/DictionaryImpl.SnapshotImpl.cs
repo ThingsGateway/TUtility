@@ -37,10 +37,9 @@ namespace System.Collections.Concurrent
 
             public override bool MoveNext()
             {
-                var entries = this._table._entries;
-                while (_idx < entries.Length)
+                while (_idx < this._table._capacity)
                 {
-                    var nextEntry = entries[_idx++];
+                    var nextEntry = this._table.EntryAt(_idx++);
 
                     if (nextEntry.value != null)
                     {

@@ -20,7 +20,24 @@ namespace System.Collections.Concurrent
     internal abstract partial class DictionaryImpl<TKey, TKeyStore, TValue>
         : DictionaryImpl<TKey, TValue>
     {
-        private readonly Entry[] _entries;
+        /// <summary>单个槽位段包含 4096 个元素，使常见条目类型的段数组保持在可控大小。</summary>
+        private const int ENTRY_SEGMENT_SHIFT = 12;
+
+        /// <summary>单个完整槽位段的元素数量。</summary>
+        private const int ENTRY_SEGMENT_SIZE = 1 << ENTRY_SEGMENT_SHIFT;
+
+        /// <summary>将逻辑槽位下标映射为段内下标的掩码。</summary>
+        private const int ENTRY_SEGMENT_MASK = ENTRY_SEGMENT_SIZE - 1;
+
+        /// <summary>按固定大小分段保存槽位，最后一段可按逻辑容量截短。</summary>
+        private readonly Entry[][] _entrySegments;
+
+        /// <summary>当前表可参与散列探测的逻辑槽位总数。</summary>
+        private readonly int _capacity;
+
+        /// <summary>首槽位映射使用的无除法取模乘数。</summary>
+        private readonly ulong _fastModMultiplier;
+
         internal DictionaryImpl<TKey, TKeyStore, TValue> _newTable;
 
         protected readonly NonBlockingDictionary<TKey, TValue> _topDict;
@@ -86,9 +103,10 @@ namespace System.Collections.Concurrent
         internal DictionaryImpl(int capacity, NonBlockingDictionary<TKey, TValue> topDict)
         {
             capacity = Math.Max(capacity, MIN_SIZE);
-
-            capacity = Util.AlignToPowerOfTwo(capacity);
-            this._entries = new Entry[capacity];
+            capacity = Util.GetPrime(capacity);
+            this._capacity = capacity;
+            this._fastModMultiplier = GetFastModMultiplier((uint)capacity);
+            this._entrySegments = CreateEntrySegments(capacity);
             this._size = new Counter32();
             this._topDict = topDict;
 
@@ -107,11 +125,38 @@ namespace System.Collections.Concurrent
 
         protected DictionaryImpl(int capacity, DictionaryImpl<TKey, TKeyStore, TValue> other)
         {
-            capacity = Util.AlignToPowerOfTwo(capacity);
-            this._entries = new Entry[capacity];
+            capacity = Util.GetPrime(capacity);
+            this._capacity = capacity;
+            this._fastModMultiplier = GetFastModMultiplier((uint)capacity);
+            this._entrySegments = CreateEntrySegments(capacity);
             this._size = other._size;
             this._topDict = other._topDict;
             this._keyComparer = other._keyComparer;
+        }
+
+        /// <summary>
+        /// 按固定段大小创建槽位数组，避免大容量字典产生单个超大连续数组。
+        /// </summary>
+        private static Entry[][] CreateEntrySegments(int capacity)
+        {
+            int segmentCount = (capacity + ENTRY_SEGMENT_MASK) >> ENTRY_SEGMENT_SHIFT;
+            var segments = new Entry[segmentCount][];
+            for (int segmentIndex = 0; segmentIndex < segmentCount; segmentIndex++)
+            {
+                int remaining = capacity - segmentIndex * ENTRY_SEGMENT_SIZE;
+                segments[segmentIndex] = new Entry[Math.Min(ENTRY_SEGMENT_SIZE, remaining)];
+            }
+
+            return segments;
+        }
+
+        /// <summary>
+        /// 将逻辑槽位下标映射到对应段，并以引用形式返回以支持原子更新。
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private ref Entry EntryAt(int index)
+        {
+            return ref _entrySegments[index >> ENTRY_SEGMENT_SHIFT][index & ENTRY_SEGMENT_MASK];
         }
 
         /// <summary>
@@ -194,14 +239,14 @@ namespace System.Collections.Concurrent
 
         tryWithNewTable:
 
-            var lenMask = curTable._entries.Length - 1;
-            int idx = ReduceHashToIndex(fullHash, lenMask);
+            int capacity = curTable._capacity;
+            int idx = ReduceHashToIndex(fullHash, capacity, curTable._fastModMultiplier);
 
             // Main spin/reprobe loop
             int reprobeCount = 0;
             while (true)
             {
-                ref var entry = ref curTable._entries[idx];
+                ref var entry = ref curTable.EntryAt(idx);
 
                 // an entry is never reused for a different key
                 // key/value/hash all read atomically and order of reads is unimportant
@@ -246,7 +291,7 @@ namespace System.Collections.Concurrent
                 // But only 'put' needs to force a table-resize for a too-long key-reprobe sequence
                 // hitting reprobe limit or finding TOMBPRIMEHASH here means that the key is not in this table,
                 // but there could be more in the new table
-                if (entry.hash == TOMBPRIMEHASH || reprobeCount >= ReprobeLimit(lenMask))
+                if (entry.hash == TOMBPRIMEHASH || reprobeCount >= ReprobeLimit(capacity))
                 {
                     if (curTable._newTable != null)
                     {
@@ -259,10 +304,9 @@ namespace System.Collections.Concurrent
                     break;
                 }
 
-                // quadratic reprobe
                 reprobeCount++;
                 curTable.ResizeOnReprobeCheck(reprobeCount);
-                idx = (idx + reprobeCount) & lenMask;
+                idx = NextProbeIndex(idx, capacity);
             }
 
             return null;
@@ -284,9 +328,9 @@ namespace System.Collections.Concurrent
 
         tryWithNewTable:
 
-            var lenMask = curTable._entries.Length - 1;
-            int idx = ReduceHashToIndex(fullHash, lenMask);
-            ref Entry entry = ref curTable._entries[idx];
+            int capacity = curTable._capacity;
+            int idx = ReduceHashToIndex(fullHash, capacity, curTable._fastModMultiplier);
+            ref Entry entry = ref curTable.EntryAt(idx);
 
             // Main spin/reprobe loop
             int reprobeCount = 0;
@@ -314,7 +358,7 @@ namespace System.Collections.Concurrent
                 // But only 'put' needs to force a table-resize for a too-long key-reprobe sequence
                 // hitting reprobe limit or finding TOMBPRIMEHASH here means that the key is not in this table,
                 // but there could be more in the new table
-                if (entryHash == TOMBPRIMEHASH || reprobeCount >= ReprobeLimit(lenMask))
+                if (entryHash == TOMBPRIMEHASH || reprobeCount >= ReprobeLimit(capacity))
                 {
                     if (curTable._newTable != null)
                     {
@@ -327,11 +371,10 @@ namespace System.Collections.Concurrent
                     goto FAILED;
                 }
 
-                // quadratic reprobing
                 reprobeCount++;
                 curTable.ResizeOnReprobeCheck(reprobeCount);
-                idx = (idx + reprobeCount) & lenMask;
-                entry = ref curTable._entries[idx];
+                idx = NextProbeIndex(idx, capacity);
+                entry = ref curTable.EntryAt(idx);
             }
 
             // Found the proper Key slot, now update the Value.
@@ -436,9 +479,9 @@ namespace System.Collections.Concurrent
 
         tryWithNewTable:
 
-            var lenMask = curTable._entries.Length - 1;
-            int idx = ReduceHashToIndex(fullHash, lenMask);
-            ref Entry entry = ref curTable._entries[idx];
+            int capacity = curTable._capacity;
+            int idx = ReduceHashToIndex(fullHash, capacity, curTable._fastModMultiplier);
+            ref Entry entry = ref curTable.EntryAt(idx);
 
             // Spin till we get a slot for the key or force a resizing.
             int reprobeCount = 0;
@@ -478,7 +521,7 @@ namespace System.Collections.Concurrent
                 // here we know that this slot does not map to our key and must reprobe or resize
                 // hitting reprobe limit or finding TOMBPRIMEHASH here means that the key is not in this table,
                 // but there could be more in the new table
-                if (entryHash == TOMBPRIMEHASH || reprobeCount >= ReprobeLimit(lenMask))
+                if (entryHash == TOMBPRIMEHASH || reprobeCount >= ReprobeLimit(capacity))
                 {
                     // start resize or get new table if resize is already in progress
                     var newTable1 = curTable.Resize(isForReprobe: true);
@@ -488,11 +531,10 @@ namespace System.Collections.Concurrent
                     goto tryWithNewTable;
                 }
 
-                // quadratic reprobing
                 reprobeCount++;
                 curTable.ResizeOnReprobeCheck(reprobeCount);
-                idx = (idx + reprobeCount) & lenMask;
-                entry = ref curTable._entries[idx];
+                idx = NextProbeIndex(idx, capacity);
+                entry = ref curTable.EntryAt(idx);
             }
 
             // Found the proper Key slot, now update the Value.
@@ -634,9 +676,9 @@ namespace System.Collections.Concurrent
 
         TRY_WITH_NEW_TABLE:
 
-            var lenMask = curTable._entries.Length - 1;
-            int idx = ReduceHashToIndex(fullHash, lenMask);
-            ref Entry entry = ref curTable._entries[idx];
+            int capacity = curTable._capacity;
+            int idx = ReduceHashToIndex(fullHash, capacity, curTable._fastModMultiplier);
+            ref Entry entry = ref curTable.EntryAt(idx);
 
             // Spin till we get a slot for the key or force a resizing.
             int reprobeCount = 0;
@@ -678,7 +720,7 @@ namespace System.Collections.Concurrent
                 // and must reprobe or resize
                 // hitting reprobe limit or finding TOMBPRIMEHASH here means that the key is not in this table,
                 // but there could be more in the new table
-                if (entryHash == TOMBPRIMEHASH || reprobeCount >= ReprobeLimit(lenMask))
+                if (entryHash == TOMBPRIMEHASH || reprobeCount >= ReprobeLimit(capacity))
                 {
                     // start resize or get new table if resize is already in progress
                     var newTable1 = curTable.Resize(isForReprobe: true);
@@ -688,11 +730,10 @@ namespace System.Collections.Concurrent
                     goto TRY_WITH_NEW_TABLE;
                 }
 
-                // quadratic reprobing
                 reprobeCount++;
                 curTable.ResizeOnReprobeCheck(reprobeCount);
-                idx = (idx + reprobeCount) & lenMask;
-                entry = ref curTable._entries[idx];
+                idx = NextProbeIndex(idx, capacity);
+                entry = ref curTable.EntryAt(idx);
             }
 
             // Found the proper Key slot, now update the Value.
@@ -786,9 +827,9 @@ namespace System.Collections.Concurrent
 
         TRY_WITH_NEW_TABLE:
 
-            var lenMask = curTable._entries.Length - 1;
-            int idx = ReduceHashToIndex(fullHash, lenMask);
-            ref Entry entry = ref curTable._entries[idx];
+            int capacity = curTable._capacity;
+            int idx = ReduceHashToIndex(fullHash, capacity, curTable._fastModMultiplier);
+            ref Entry entry = ref curTable.EntryAt(idx);
 
             // Spin till we get a slot for the key or force a resizing.
             int reprobeCount = 0;
@@ -828,19 +869,18 @@ namespace System.Collections.Concurrent
                 // hitting reprobe limit or finding TOMBPRIMEHASH here means that
                 // we will not find an appropriate slot in this table
                 // but there could be more in the new one
-                if (entryHash == TOMBPRIMEHASH || reprobeCount >= ReprobeLimit(lenMask))
+                if (entryHash == TOMBPRIMEHASH || reprobeCount >= ReprobeLimit(capacity))
                 {
                     var resized = curTable.Resize(isForReprobe: true);
                     curTable = resized;
                     goto TRY_WITH_NEW_TABLE;
                 }
 
-                // quadratic reprobing
                 reprobeCount++;
                 // no resize check on reprobe needed.
                 // we always insert a new value (or somebody else inserts)
-                idx = (idx + reprobeCount) & lenMask;
-                entry = ref curTable._entries[idx];
+                idx = NextProbeIndex(idx, capacity);
+                entry = ref curTable.EntryAt(idx);
             }
 
             // Found the proper Key slot, now update the Value.
@@ -940,13 +980,13 @@ namespace System.Collections.Concurrent
         /// </summary>
         internal bool TableIsCrowded()
         {
-            return EstimatedSlotsUsed >= ResizeThreshold(_entries.Length);
+            return EstimatedSlotsUsed >= ResizeThreshold(_capacity);
         }
 
         /// <summary>
-        /// 计算容量对应的 75% 槽位整理阈值。
+        /// 计算容量对应的 70% 槽位整理阈值。
         /// </summary>
-        private static int ResizeThreshold(int capacity) => capacity / 4 * 3;
+        private static int ResizeThreshold(int capacity) => (int)((long)capacity * 7 / 10);
 
         // Help along an existing resize operation.  This is just a fast cut-out
         // wrapper, to encourage inlining for the fast no-copy-in-progress case.
@@ -958,19 +998,20 @@ namespace System.Collections.Concurrent
             }
         }
 
-        // Help along an existing resize operation.
+        /// <summary>
+        /// 协作复制旧表槽位，并在所有逻辑槽位完成处理后发布新表。
+        /// </summary>
         internal void HelpCopy(bool copy_all = false)
         {
             var newTable = this._newTable;
-            var oldEntries = this._entries;
-            int toCopy = oldEntries.Length;
+            int toCopy = _capacity;
 
 #if DEBUG
             const int CHUNK_SIZE = 16;
 #else
             const int CHUNK_SIZE = 1024;
 #endif
-            int MIN_COPY_WORK = Math.Min(toCopy, CHUNK_SIZE); // Limit per-thread work
+            int MIN_COPY_WORK = Math.Min(toCopy, CHUNK_SIZE);
 
             bool panic = false;
             int claimedChunk = -1;
@@ -1022,9 +1063,8 @@ namespace System.Collections.Concurrent
                     claimedChunk++;
                 }
 
-                // We now know what to copy.  Try to copy.
                 int workdone = 0;
-                int copyStart = claimedChunk * CHUNK_SIZE;
+                int copyStart = (int)((long)claimedChunk * CHUNK_SIZE % toCopy);
                 for (int i = 0; i < MIN_COPY_WORK; i++)
                 {
                     if (this._copyDone >= toCopy)
@@ -1033,7 +1073,13 @@ namespace System.Collections.Concurrent
                         return;
                     }
 
-                    if (CopySlot(ref oldEntries[(copyStart + i) & (toCopy - 1)], newTable))
+                    int copyIndex = copyStart + i;
+                    if (copyIndex >= toCopy)
+                    {
+                        copyIndex -= toCopy;
+                    }
+
+                    if (CopySlot(ref EntryAt(copyIndex), newTable))
                     {
                         workdone++;
                     }
@@ -1106,7 +1152,7 @@ namespace System.Collections.Concurrent
                 var copyDone = Interlocked.Increment(ref this._copyDone);
 
                 // Check for copy being ALL done, and promote.
-                if (copyDone >= this._entries.Length)
+                if (copyDone >= this._capacity)
                 {
                     PromoteNewTable();
                     return newTable;
@@ -1247,24 +1293,23 @@ namespace System.Collections.Concurrent
         }
 
         /// <summary>
-        /// 根据存活元素和墓碑比例选择同容量整理或双倍扩容，并协调并发分配新表。
+        /// 根据存活元素和墓碑比例选择同容量整理或分段增量扩容，并协调并发分配新表。
         /// </summary>
         /// <param name="isForReprobe">是否由探测链过长触发。</param>
         /// <remarks>
-        /// 常规拥挤仅在待写入元素会使存活数量达到 75% 阈值时扩容；删除造成的拥挤保持原容量重建。
+        /// 常规拥挤仅在待写入元素会使存活数量达到 70% 阈值时扩容；删除造成的拥挤保持原容量重建。
         /// 探测链过长且墓碑少于存活元素时扩容，否则优先通过同容量重建清理墓碑。
         /// 并发分配大表时允许首个竞争者先完成分配，其余竞争者按目标容量短暂等待并复用胜出实例。
         /// </remarks>
         private DictionaryImpl<TKey, TKeyStore, TValue> ResizeImpl(bool isForReprobe)
         {
-            const int MAX_SIZE = 1 << 30;
-            int oldlen = this._entries.Length;
+            int oldlen = this._capacity;
             int oldsz = Size;
             int allocatedSlots = allocatedSlotCount.Value;
             bool shouldGrow = isForReprobe
                 ? allocatedSlots - oldsz < oldsz
                 : oldsz + 1 >= ResizeThreshold(oldlen);
-            int newsz = shouldGrow && oldlen < MAX_SIZE ? oldlen << 1 : oldlen;
+            int newsz = shouldGrow ? GetExpandedCapacity(oldlen) : oldlen;
 
             int kBs = newsz >> (10 - 4);
 
@@ -1297,6 +1342,29 @@ namespace System.Collections.Concurrent
             }
 
             return newTable;
+        }
+
+        /// <summary>
+        /// 小表保持快速几何增长，大表按约 60% 的段数增量扩容并对齐到完整段边界。
+        /// </summary>
+        private static int GetExpandedCapacity(int currentCapacity)
+        {
+            const int MAX_CAPACITY = (1 << 30) - ENTRY_SEGMENT_SIZE;
+            if (currentCapacity >= MAX_CAPACITY)
+            {
+                return currentCapacity;
+            }
+
+            long target = currentCapacity < ENTRY_SEGMENT_SIZE
+                ? (long)currentCapacity * 2
+                : (long)currentCapacity * 8 / 5;
+            target = Math.Min(target, MAX_CAPACITY);
+            if (target >= ENTRY_SEGMENT_SIZE)
+            {
+                target = (target + ENTRY_SEGMENT_MASK) & ~ENTRY_SEGMENT_MASK;
+            }
+
+            return Util.GetPrime((int)target);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1347,8 +1415,7 @@ namespace System.Collections.Concurrent
                 // after removing.
                 Interlocked.Exchange(ref dict._topDict._sweepRequests, 0);
 
-                var entries = dict._entries;
-                for (int i = 0; i < entries.Length; i++)
+                for (int i = 0; i < dict._capacity; i++)
                 {
                     // if resizing, just help to resize instead
                     if (dict._newTable != null)
@@ -1361,7 +1428,7 @@ namespace System.Collections.Concurrent
                         break;
                     }
 
-                    ref var e = ref entries[i];
+                    ref var e = ref dict.EntryAt(i);
                     if (e.value == TOMBSTONE)
                     {
                         if (Interlocked.CompareExchange(ref e.value, TOMBPRIME, TOMBSTONE) == TOMBSTONE)

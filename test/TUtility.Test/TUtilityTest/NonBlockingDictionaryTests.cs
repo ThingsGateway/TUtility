@@ -7,14 +7,30 @@ namespace TUtility.Test.CommonTest;
 public class NonBlockingDictionaryTests
 {
     /// <summary>
-    /// 覆盖 64 槽位表中互不冲突的起始位置，使容量测试不受探测链扩容干扰。
+    /// 覆盖 59 和 127 槽位表中互不冲突的起始位置，使容量测试不受探测链扩容干扰。
     /// </summary>
-    private static readonly int[] DistinctBucketKeys =
+    private static readonly int[] DistinctSmallTableKeys =
     [
-        1, 2, 3, 4, 5, 6, 7, 15, 23, 31, 39, 47, 55, 63, 71, 79,
-        87, 95, 103, 111, 119, 127, 128, 129, 130, 131, 132, 133, 134, 135, 143, 151,
-        159, 167, 175, 183, 191, 199, 207, 256, 257, 258, 259, 260, 261, 262, 263, 270,
+        1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 40, 41, 56, 57,
+        58, 59, 80, 81, 96, 97, 98, 99, 120, 121, 128, 129, 130, 133, 134, 135,
+        137, 144, 145, 146, 147, 158, 168, 169, 192,
     ];
+
+    /// <summary>
+    /// 强制所有键共享哈希值，用于验证线性探测在极端碰撞下仍保持完整覆盖和数据正确性。
+    /// </summary>
+    private sealed class ConstantHashComparer<T> : IEqualityComparer<T> where T : notnull
+    {
+        /// <summary>
+        /// 使用类型默认比较器判断碰撞键是否实际相等。
+        /// </summary>
+        public bool Equals(T? x, T? y) => EqualityComparer<T>.Default.Equals(x, y);
+
+        /// <summary>
+        /// 为所有键返回同一个哈希值以构造最长探测链。
+        /// </summary>
+        public int GetHashCode(T obj) => 1;
+    }
 
     #region Constructor
 
@@ -40,7 +56,7 @@ public class NonBlockingDictionaryTests
     {
         var dict = new NonBlockingDictionary<int, int>(1, 40);
 
-        Assert.Equal(64, GetTableCapacity(dict));
+        Assert.Equal(59, GetTableCapacity(dict));
     }
 
     [Fact]
@@ -219,26 +235,26 @@ public class NonBlockingDictionaryTests
     {
         var dict = new NonBlockingDictionary<int, int>(1, 40);
 
-        foreach (var key in DistinctBucketKeys[..47])
+        foreach (var key in DistinctSmallTableKeys[..40])
         {
             Assert.True(dict.TryAdd(key, key));
         }
 
-        foreach (var key in DistinctBucketKeys[7..47])
+        foreach (var key in DistinctSmallTableKeys[8..40])
         {
             Assert.True(dict.TryRemove(key, out _));
         }
 
-        Assert.True(dict.TryAdd(DistinctBucketKeys[47], DistinctBucketKeys[47]));
+        Assert.True(dict.TryAdd(DistinctSmallTableKeys[40], DistinctSmallTableKeys[40]));
         _ = dict.ToArray();
 
-        Assert.Equal(64, GetTableCapacity(dict));
-        Assert.Equal(8, dict.Count);
-        foreach (var key in DistinctBucketKeys[..7])
+        Assert.Equal(59, GetTableCapacity(dict));
+        Assert.Equal(9, dict.Count);
+        foreach (var key in DistinctSmallTableKeys[..8])
         {
             Assert.Equal(key, dict[key]);
         }
-        Assert.Equal(DistinctBucketKeys[47], dict[DistinctBucketKeys[47]]);
+        Assert.Equal(DistinctSmallTableKeys[40], dict[DistinctSmallTableKeys[40]]);
     }
 
     /// <summary>
@@ -247,16 +263,245 @@ public class NonBlockingDictionaryTests
     [Fact]
     public void Resize_WithLiveEntriesAtThreshold_ShouldGrow()
     {
+        const int entryCount = 41;
         var dict = new NonBlockingDictionary<int, int>(1, 40);
 
-        foreach (var key in DistinctBucketKeys)
+        foreach (var key in DistinctSmallTableKeys[..entryCount])
         {
             Assert.True(dict.TryAdd(key, key));
         }
         _ = dict.ToArray();
 
-        Assert.Equal(128, GetTableCapacity(dict));
-        Assert.Equal(DistinctBucketKeys.Length, dict.Count);
+        Assert.Equal(127, GetTableCapacity(dict));
+        Assert.Equal(entryCount, dict.Count);
+    }
+
+    /// <summary>
+    /// 验证大容量表由固定大小槽位段组成，且最后一段只分配实际需要的槽位。
+    /// </summary>
+    [Fact]
+    public void Constructor_WithLargeCapacity_ShouldAllocateSegments()
+    {
+        var dict = new NonBlockingDictionary<int, int>(1, 10_000);
+
+        int capacity = GetTableCapacity(dict);
+        int[] segmentLengths = GetTableSegmentLengths(dict);
+
+        Assert.Equal(capacity, segmentLengths.Sum());
+        Assert.True(segmentLengths.Length > 1);
+        Assert.All(segmentLengths, length => Assert.InRange(length, 1, 4_096));
+        Assert.All(segmentLengths[..^1], length => Assert.Equal(4_096, length));
+    }
+
+    /// <summary>
+    /// 验证顺序写入一百万项后容量保持在增量目标内，不再跳到二百零九万槽位。
+    /// </summary>
+    [Fact]
+    public void Resize_OneMillionSequentialEntries_ShouldUseIncrementalCapacity()
+    {
+        var dict = new NonBlockingDictionary<int, int>();
+
+        for (int key = 0; key < 1_000_000; key++)
+        {
+            dict[key] = key;
+        }
+        _ = dict.ToArray();
+
+        Assert.Equal(1_000_000, dict.Count);
+        Assert.Equal(1_445_921, GetTableCapacity(dict));
+        Assert.Equal(1_000_000, dict[999_999] + 1);
+    }
+
+    /// <summary>
+    /// 验证固定哈希碰撞下的写入、更新和删除均可跨越多轮分段扩容。
+    /// </summary>
+    [Fact]
+    public void Resize_WithConstantHashCollisions_ShouldPreserveOperations()
+    {
+        var dict = new NonBlockingDictionary<int, int>(new ConstantHashComparer<int>());
+
+        for (int key = 0; key < 256; key++)
+        {
+            Assert.True(dict.TryAdd(key, key));
+        }
+        for (int key = 0; key < 256; key += 3)
+        {
+            Assert.True(dict.TryRemove(key, out int removed));
+            Assert.Equal(key, removed);
+        }
+        for (int key = 1; key < 256; key += 3)
+        {
+            dict[key] = -key;
+        }
+
+        for (int key = 0; key < 256; key++)
+        {
+            if (key % 3 == 0)
+            {
+                Assert.False(dict.ContainsKey(key));
+            }
+            else
+            {
+                Assert.Equal(key % 3 == 1 ? -key : key, dict[key]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 验证长整型专用键存储在跨段扩容后保持完整。
+    /// </summary>
+    [Fact]
+    public void Resize_WithLongKeys_ShouldPreserveValues()
+    {
+        var dict = new NonBlockingDictionary<long, string>();
+
+        for (long key = 0; key < 20_000; key++)
+        {
+            dict[key] = key.ToString();
+        }
+
+        Assert.Equal(20_000, dict.Count);
+        for (long key = 0; key < 20_000; key++)
+        {
+            Assert.Equal(key.ToString(), dict[key]);
+        }
+    }
+
+    /// <summary>
+    /// 验证装箱结构键存储在跨段扩容后仍能正确查找和删除。
+    /// </summary>
+    [Fact]
+    public void Resize_WithGuidKeys_ShouldPreserveValues()
+    {
+        var dict = new NonBlockingDictionary<Guid, int>();
+        var keys = Enumerable.Range(0, 10_000)
+            .Select(value => new Guid(value, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+            .ToArray();
+
+        for (int index = 0; index < keys.Length; index++)
+        {
+            dict[keys[index]] = index;
+        }
+        for (int index = 0; index < keys.Length; index += 2)
+        {
+            Assert.True(dict.TryRemove(keys[index], out int removed));
+            Assert.Equal(index, removed);
+        }
+
+        Assert.Equal(keys.Length / 2, dict.Count);
+        for (int index = 1; index < keys.Length; index += 2)
+        {
+            Assert.Equal(index, dict[keys[index]]);
+        }
+    }
+
+    /// <summary>
+    /// 验证引用键和空引用值在分段扩容及快照中保持字典语义。
+    /// </summary>
+    [Fact]
+    public void Resize_WithReferenceKeysAndNullValues_ShouldPreserveValues()
+    {
+        var dict = new NonBlockingDictionary<string, string?>();
+
+        for (int key = 0; key < 10_000; key++)
+        {
+            dict[key.ToString()] = key % 2 == 0 ? null : key.ToString();
+        }
+        var snapshot = dict.ToArray();
+
+        Assert.Equal(10_000, snapshot.Length);
+        for (int key = 0; key < 10_000; key++)
+        {
+            Assert.True(dict.TryGetValue(key.ToString(), out string? value));
+            Assert.Equal(key % 2 == 0 ? null : key.ToString(), value);
+        }
+    }
+
+    /// <summary>
+    /// 验证值工厂写入路径跨越多轮分段扩容时每个键仍只保留一个值。
+    /// </summary>
+    [Fact]
+    public void GetOrAdd_DuringSegmentedGrowth_ShouldPreserveValues()
+    {
+        var dict = new NonBlockingDictionary<int, int>();
+
+        for (int key = 0; key < 50_000; key++)
+        {
+            Assert.Equal(key * 2, dict.GetOrAdd(key, static value => value * 2));
+        }
+
+        Assert.Equal(50_000, dict.Count);
+        for (int key = 0; key < 50_000; key++)
+        {
+            Assert.Equal(key * 2, dict.GetOrAdd(key, -1));
+        }
+    }
+
+    /// <summary>
+    /// 验证大量确定性随机增删改查在多轮扩容和墓碑整理后始终与标准字典一致。
+    /// </summary>
+    [Fact]
+    public void RandomizedMixedOperations_ShouldMatchDictionary()
+    {
+        const int operationCount = 200_000;
+        const int keyRange = 20_000;
+        var random = new Random(20260731);
+        var expected = new Dictionary<int, int>();
+        var actual = new NonBlockingDictionary<int, int>();
+
+        for (int operation = 0; operation < operationCount; operation++)
+        {
+            int key = random.Next(keyRange);
+            int value = random.Next();
+            switch (random.Next(5))
+            {
+                case 0:
+                    expected[key] = value;
+                    actual[key] = value;
+                    break;
+                case 1:
+                    Assert.Equal(expected.TryAdd(key, value), actual.TryAdd(key, value));
+                    break;
+                case 2:
+                    bool expectedRemoved = expected.Remove(key, out int expectedRemovedValue);
+                    bool actualRemoved = actual.TryRemove(key, out int actualRemovedValue);
+                    Assert.Equal(expectedRemoved, actualRemoved);
+                    if (expectedRemoved)
+                    {
+                        Assert.Equal(expectedRemovedValue, actualRemovedValue);
+                    }
+                    break;
+                case 3:
+                    bool expectedFound = expected.TryGetValue(key, out int expectedValue);
+                    bool actualFound = actual.TryGetValue(key, out int actualValue);
+                    Assert.Equal(expectedFound, actualFound);
+                    if (expectedFound)
+                    {
+                        Assert.Equal(expectedValue, actualValue);
+                    }
+                    break;
+                default:
+                    Assert.Equal(expected.ContainsKey(key), actual.ContainsKey(key));
+                    break;
+            }
+
+            if ((operation & 4_095) == 0)
+            {
+                Assert.Equal(expected.Count, actual.Count);
+                foreach (var pair in expected)
+                {
+                    Assert.True(actual.TryGetValue(pair.Key, out int actualValue));
+                    Assert.Equal(pair.Value, actualValue);
+                }
+            }
+        }
+
+        Assert.Equal(expected.Count, actual.Count);
+        foreach (var pair in expected)
+        {
+            Assert.True(actual.TryGetValue(pair.Key, out int actualValue));
+            Assert.Equal(pair.Value, actualValue);
+        }
     }
 
     #endregion
@@ -301,6 +546,26 @@ public class NonBlockingDictionaryTests
         Assert.Empty(dict);
     }
 
+    /// <summary>
+    /// 验证跨段扩容后的清空操作发布最小新表，并允许后续重新写入。
+    /// </summary>
+    [Fact]
+    public void Clear_AfterSegmentedGrowth_ShouldResetStorage()
+    {
+        var dict = new NonBlockingDictionary<int, int>();
+        for (int key = 0; key < 20_000; key++)
+        {
+            dict[key] = key;
+        }
+
+        dict.Clear();
+        dict[1] = 2;
+
+        Assert.Single(dict);
+        Assert.Equal(2, dict[1]);
+        Assert.Equal(11, GetTableCapacity(dict));
+    }
+
     #endregion
 
     #region Thread Safety
@@ -342,23 +607,194 @@ public class NonBlockingDictionaryTests
     }
 
     /// <summary>
-    /// 读取当前实现表的槽位数，用于约束容量策略而不扩大生产 API。
+    /// 验证多个写入线程跨越多轮分段扩容时不会丢失键值或重复计数。
+    /// </summary>
+    [Fact]
+    public async Task ConcurrentSegmentedGrowth_ShouldPreserveAllValues()
+    {
+        const int workerCount = 8;
+        const int itemsPerWorker = 25_000;
+        var dict = new NonBlockingDictionary<int, int>();
+        var tasks = Enumerable.Range(0, workerCount)
+            .Select(worker => Task.Run(() =>
+            {
+                int start = worker * itemsPerWorker;
+                int end = start + itemsPerWorker;
+                for (int key = start; key < end; key++)
+                {
+                    dict[key] = key;
+                }
+            }))
+            .ToArray();
+
+        await Task.WhenAll(tasks);
+
+        Assert.Equal(workerCount * itemsPerWorker, dict.Count);
+        for (int key = 0; key < workerCount * itemsPerWorker; key++)
+        {
+            Assert.Equal(key, dict[key]);
+        }
+    }
+
+    /// <summary>
+    /// 验证多个线程在所有键共享哈希值时仍能跨扩容保存每个键值并维持准确计数。
+    /// </summary>
+    [Fact]
+    public async Task ConcurrentConstantHashGrowth_ShouldPreserveAllValues()
+    {
+        const int workerCount = 4;
+        const int itemsPerWorker = 64;
+        var dict = new NonBlockingDictionary<int, int>(new ConstantHashComparer<int>());
+        var tasks = Enumerable.Range(0, workerCount)
+            .Select(worker => Task.Run(() =>
+            {
+                int start = worker * itemsPerWorker;
+                int end = start + itemsPerWorker;
+                for (int key = start; key < end; key++)
+                {
+                    dict[key] = key;
+                }
+            }))
+            .ToArray();
+
+        await Task.WhenAll(tasks);
+
+        Assert.Equal(workerCount * itemsPerWorker, dict.Count);
+        for (int key = 0; key < workerCount * itemsPerWorker; key++)
+        {
+            Assert.Equal(key, dict[key]);
+        }
+    }
+
+    /// <summary>
+    /// 验证扩容后的表在并发删除和更新时保持准确计数及最终值。
+    /// </summary>
+    [Fact]
+    public async Task ConcurrentRemoveAndUpdate_AfterSegmentedGrowth_ShouldRemainConsistent()
+    {
+        const int itemCount = 120_000;
+        const int workerCount = 8;
+        var dict = new NonBlockingDictionary<int, int>();
+        for (int key = 0; key < itemCount; key++)
+        {
+            dict[key] = key;
+        }
+
+        var tasks = Enumerable.Range(0, workerCount)
+            .Select(worker => Task.Run(() =>
+            {
+                for (int key = worker; key < itemCount; key += workerCount)
+                {
+                    if ((key & 1) == 0)
+                    {
+                        Assert.True(dict.TryRemove(key, out int removed));
+                        Assert.Equal(key, removed);
+                    }
+                    else
+                    {
+                        dict[key] = -key;
+                    }
+                }
+            }))
+            .ToArray();
+
+        await Task.WhenAll(tasks);
+
+        Assert.Equal(itemCount / 2, dict.Count);
+        for (int key = 0; key < itemCount; key++)
+        {
+            if ((key & 1) == 0)
+            {
+                Assert.False(dict.ContainsKey(key));
+            }
+            else
+            {
+                Assert.Equal(-key, dict[key]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 验证写入线程持续扩容时生成的每个快照均无重复键，最终快照包含全部数据。
+    /// </summary>
+    [Fact]
+    public async Task Snapshot_DuringSegmentedGrowth_ShouldRemainConsistent()
+    {
+        const int itemCount = 200_000;
+        var dict = new NonBlockingDictionary<int, int>();
+        var writer = Task.Run(
+            () =>
+            {
+                for (int key = 0; key < itemCount; key++)
+                {
+                    dict[key] = key;
+                }
+            },
+            TestContext.Current.CancellationToken);
+
+        for (int attempt = 0; attempt < 12; attempt++)
+        {
+            var snapshot = dict.ToArray();
+            Assert.Equal(snapshot.Length, snapshot.Select(pair => pair.Key).Distinct().Count());
+            await Task.Yield();
+        }
+
+        await writer;
+        var finalSnapshot = dict.ToArray();
+
+        Assert.Equal(itemCount, finalSnapshot.Length);
+        Assert.Equal(itemCount, finalSnapshot.Select(pair => pair.Key).Distinct().Count());
+    }
+
+    #endregion
+
+    #region Test Helpers
+
+    /// <summary>
+    /// 读取当前实现表的逻辑槽位数，用于约束容量策略而不扩大生产 API。
     /// </summary>
     private static int GetTableCapacity<TKey, TValue>(NonBlockingDictionary<TKey, TValue> dictionary) where TKey : notnull
     {
-        var tableField = dictionary.GetType().GetField("_table", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var table = tableField.GetValue(dictionary)!;
+        var table = GetTable(dictionary);
 
         for (var type = table.GetType(); type is not null; type = type.BaseType)
         {
-            var entriesField = type.GetField("_entries", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
-            if (entriesField is not null)
+            var capacityField = type.GetField("_capacity", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            if (capacityField is not null)
             {
-                return ((Array)entriesField.GetValue(table)!).Length;
+                return (int)capacityField.GetValue(table)!;
             }
         }
 
-        throw new InvalidOperationException("未找到字典槽位数组。");
+        throw new InvalidOperationException("未找到字典逻辑容量。");
+    }
+
+    /// <summary>
+    /// 读取当前实现表的各槽位段长度，用于验证分段分配边界。
+    /// </summary>
+    private static int[] GetTableSegmentLengths<TKey, TValue>(NonBlockingDictionary<TKey, TValue> dictionary) where TKey : notnull
+    {
+        var table = GetTable(dictionary);
+
+        for (var type = table.GetType(); type is not null; type = type.BaseType)
+        {
+            var segmentsField = type.GetField("_entrySegments", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            if (segmentsField?.GetValue(table) is Array segments)
+            {
+                return segments.Cast<Array>().Select(segment => segment.Length).ToArray();
+            }
+        }
+
+        throw new InvalidOperationException("未找到字典槽位段。");
+    }
+
+    /// <summary>
+    /// 读取字典当前发布的内部表实例，供容量和分段布局断言使用。
+    /// </summary>
+    private static object GetTable<TKey, TValue>(NonBlockingDictionary<TKey, TValue> dictionary) where TKey : notnull
+    {
+        var tableField = dictionary.GetType().GetField("_table", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        return tableField.GetValue(dictionary)!;
     }
 
     #endregion

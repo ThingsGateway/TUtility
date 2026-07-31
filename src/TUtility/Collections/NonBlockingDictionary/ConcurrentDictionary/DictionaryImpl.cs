@@ -46,17 +46,15 @@ namespace System.Collections.Concurrent
         // having only these bits set in a case of Ref key means that the slot is permanently deleted.
         protected const int SPECIAL_HASH_BITS = TOMBPRIMEHASH | ZEROHASH;
 
-        // Heuristic to decide if we have reprobed toooo many times.  Running over
-        // the reprobe limit on a 'get' call acts as a 'miss'; on a 'put' call it
-        // can trigger a table resize.  Several places must have exact agreement on
-        // what the reprobe_limit is, so we share it here.
         protected const int REPROBE_LIMIT = 4;
         protected const int REPROBE_LIMIT_SHIFT = 8;
 
-        protected static int ReprobeLimit(int lenMask)
+        /// <summary>
+        /// 根据逻辑容量计算允许的最大探测次数，所有读写路径必须使用同一上限。
+        /// </summary>
+        protected static int ReprobeLimit(int capacity)
         {
-            // 1/2 of table with some extra
-            return REPROBE_LIMIT + (lenMask >> REPROBE_LIMIT_SHIFT);
+            return REPROBE_LIMIT + (capacity >> REPROBE_LIMIT_SHIFT);
         }
 
         protected static bool EntryValueNullOrDead(object entryValue)
@@ -64,19 +62,42 @@ namespace System.Collections.Concurrent
             return entryValue == null || entryValue == TOMBSTONE;
         }
 
+        /// <summary>
+        /// 将完整哈希均匀映射到任意逻辑容量的首个槽位。
+        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        protected static int ReduceHashToIndex(int fullHash, int lenMask)
+        protected static int ReduceHashToIndex(int fullHash, int capacity, ulong fastModMultiplier)
         {
             var h = (uint)fullHash;
-
-            // xor-shift some upper bits down, in case if variations are mostly in high bits
-            // and scatter the bits a little to break up clusters if hashes are periodic (like 42, 43, 44, ...)
-            // long clusters can cause long reprobes. small clusters are ok though.
             h ^= h >> 15;
             h ^= h >> 8;
             h += (h >> 3) * 2654435769u;
 
-            return (int)h & lenMask;
+            return (int)FastMod(h, (uint)capacity, fastModMultiplier);
+        }
+
+        /// <summary>
+        /// 线性移动到下一槽位，并在达到逻辑容量时回绕。
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        protected static int NextProbeIndex(int index, int capacity)
+        {
+            index++;
+            return index == capacity ? 0 : index;
+        }
+
+        /// <summary>
+        /// 为固定除数预计算快速取模乘数，使热路径无需执行整数除法。
+        /// </summary>
+        protected static ulong GetFastModMultiplier(uint divisor) => ulong.MaxValue / divisor + 1;
+
+        /// <summary>
+        /// 使用预计算乘数完成无除法取模，结果与无符号整数余数运算一致。
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint FastMod(uint value, uint divisor, ulong multiplier)
+        {
+            return (uint)((((multiplier * value) >> 32) + 1) * divisor >> 32);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

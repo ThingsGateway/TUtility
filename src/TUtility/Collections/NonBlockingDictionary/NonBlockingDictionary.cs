@@ -146,7 +146,7 @@ namespace System.Collections.Concurrent
         /// <param name="concurrencyLevel">并发更新字典的线程数估计值。</param>
         /// <param name="capacity">字典初始可容纳的元素数。</param>
         /// <param name="comparer">用于比较键的相等比较器。</param>
-        /// <remarks>初始槽位按 75% 拥挤阈值预留，并保留一个槽位避免填入声明容量时立即触发扩容。</remarks>
+        /// <remarks>初始槽位按 70% 拥挤阈值预留，并保留一个槽位避免填入声明容量时立即触发扩容。</remarks>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="concurrencyLevel"/> 小于 1，或 <paramref name="capacity"/> 小于 0。</exception>
         public NonBlockingDictionary(int concurrencyLevel, int capacity, IEqualityComparer<TKey>? comparer)
         {
@@ -155,7 +155,7 @@ namespace System.Collections.Concurrent
 
             if (capacity > 0)
             {
-                capacity = (int)Math.Min((((long)capacity + 1) * 4 + 2) / 3, 1L << 30);
+                capacity = (int)Math.Min((((long)capacity + 1) * 10 + 6) / 7, 1L << 30);
             }
 
             if (!typeof(TKey).IsValueType)
