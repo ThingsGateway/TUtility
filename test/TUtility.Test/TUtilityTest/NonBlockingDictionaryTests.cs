@@ -1,10 +1,21 @@
 ﻿using System.Collections.Concurrent;
+using System.Reflection;
 using Xunit;
 
 namespace TUtility.Test.CommonTest;
 
 public class NonBlockingDictionaryTests
 {
+    /// <summary>
+    /// 覆盖 64 槽位表中互不冲突的起始位置，使容量测试不受探测链扩容干扰。
+    /// </summary>
+    private static readonly int[] DistinctBucketKeys =
+    [
+        1, 2, 3, 4, 5, 6, 7, 15, 23, 31, 39, 47, 55, 63, 71, 79,
+        87, 95, 103, 111, 119, 127, 128, 129, 130, 131, 132, 133, 134, 135, 143, 151,
+        159, 167, 175, 183, 191, 199, 207, 256, 257, 258, 259, 260, 261, 262, 263, 270,
+    ];
+
     #region Constructor
 
     [Fact]
@@ -19,6 +30,17 @@ public class NonBlockingDictionaryTests
     {
         var dict = new NonBlockingDictionary<string, int>(1, 16);
         Assert.Empty(dict);
+    }
+
+    /// <summary>
+    /// 验证显式容量仅按表的拥挤阈值预留空间，避免初始化时产生双倍冗余。
+    /// </summary>
+    [Fact]
+    public void Constructor_WithCapacity_ShouldUseCrowdingThreshold()
+    {
+        var dict = new NonBlockingDictionary<int, int>(1, 40);
+
+        Assert.Equal(64, GetTableCapacity(dict));
     }
 
     [Fact]
@@ -187,6 +209,58 @@ public class NonBlockingDictionaryTests
 
     #endregion
 
+    #region Resize
+
+    /// <summary>
+    /// 验证墓碑槽位导致拥挤时只整理当前表，不把少量存活元素误判为扩容需求。
+    /// </summary>
+    [Fact]
+    public void Resize_WithMostlyDeletedSlots_ShouldKeepCapacity()
+    {
+        var dict = new NonBlockingDictionary<int, int>(1, 40);
+
+        foreach (var key in DistinctBucketKeys[..47])
+        {
+            Assert.True(dict.TryAdd(key, key));
+        }
+
+        foreach (var key in DistinctBucketKeys[7..47])
+        {
+            Assert.True(dict.TryRemove(key, out _));
+        }
+
+        Assert.True(dict.TryAdd(DistinctBucketKeys[47], DistinctBucketKeys[47]));
+        _ = dict.ToArray();
+
+        Assert.Equal(64, GetTableCapacity(dict));
+        Assert.Equal(8, dict.Count);
+        foreach (var key in DistinctBucketKeys[..7])
+        {
+            Assert.Equal(key, dict[key]);
+        }
+        Assert.Equal(DistinctBucketKeys[47], dict[DistinctBucketKeys[47]]);
+    }
+
+    /// <summary>
+    /// 验证存活元素达到拥挤阈值时仍扩充表容量，保证后续写入具有足够探测空间。
+    /// </summary>
+    [Fact]
+    public void Resize_WithLiveEntriesAtThreshold_ShouldGrow()
+    {
+        var dict = new NonBlockingDictionary<int, int>(1, 40);
+
+        foreach (var key in DistinctBucketKeys)
+        {
+            Assert.True(dict.TryAdd(key, key));
+        }
+        _ = dict.ToArray();
+
+        Assert.Equal(128, GetTableCapacity(dict));
+        Assert.Equal(DistinctBucketKeys.Length, dict.Count);
+    }
+
+    #endregion
+
     #region Keys / Values
 
     [Fact]
@@ -265,6 +339,26 @@ public class NonBlockingDictionaryTests
         allTasks.AddRange(readers);
 
         await Task.WhenAll(allTasks);
+    }
+
+    /// <summary>
+    /// 读取当前实现表的槽位数，用于约束容量策略而不扩大生产 API。
+    /// </summary>
+    private static int GetTableCapacity<TKey, TValue>(NonBlockingDictionary<TKey, TValue> dictionary) where TKey : notnull
+    {
+        var tableField = dictionary.GetType().GetField("_table", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var table = tableField.GetValue(dictionary)!;
+
+        for (var type = table.GetType(); type is not null; type = type.BaseType)
+        {
+            var entriesField = type.GetField("_entries", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            if (entriesField is not null)
+            {
+                return ((Array)entriesField.GetValue(table)!).Length;
+            }
+        }
+
+        throw new InvalidOperationException("未找到字典槽位数组。");
     }
 
     #endregion

@@ -30,7 +30,6 @@ namespace System.Collections.Concurrent
     {
         private readonly bool _valueIsValueType = typeof(TValue).IsValueType;
         internal DictionaryImpl<TKey, TValue> _table;
-        internal uint _lastResizeTickMillis;
         internal object _sweeperInstance;
         internal int _sweepRequests;
 
@@ -143,22 +142,21 @@ namespace System.Collections.Concurrent
             }
         }
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="NonBlockingDictionary{TKey,TValue}"/>
-        /// class that is empty, has the specified concurrency level, has the specified initial capacity, and
-        /// uses the specified <see cref="IEqualityComparer{TKey}"/>.
-        /// </summary>
-        /// <param name="concurrencyLevel">The estimated number of threads that will update the <see cref="NonBlockingDictionary{TKey,TValue}"/> concurrently.</param>
-        /// <param name="capacity">The initial number of elements that the <see cref="NonBlockingDictionary{TKey,TValue}"/> can contain.</param>
-        /// <param name="comparer">The <see cref="IEqualityComparer{TKey}"/> implementation to use when comparing keys.</param>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="concurrencyLevel"/> is less than 1. -or- <paramref name="capacity"/> is less than 0.</exception>
+        /// <summary>初始化一个使用指定容量和键比较器的无阻塞字典。</summary>
+        /// <param name="concurrencyLevel">并发更新字典的线程数估计值。</param>
+        /// <param name="capacity">字典初始可容纳的元素数。</param>
+        /// <param name="comparer">用于比较键的相等比较器。</param>
+        /// <remarks>初始槽位按 75% 拥挤阈值预留，并保留一个槽位避免填入声明容量时立即触发扩容。</remarks>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="concurrencyLevel"/> 小于 1，或 <paramref name="capacity"/> 小于 0。</exception>
         public NonBlockingDictionary(int concurrencyLevel, int capacity, IEqualityComparer<TKey>? comparer)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(concurrencyLevel, 1, nameof(concurrencyLevel));
             ArgumentOutOfRangeException.ThrowIfNegative(capacity, nameof(capacity));
 
-            // add some extra so that filled to capacity would be at 50% density
-            capacity = Math.Max(capacity, capacity * 2);
+            if (capacity > 0)
+            {
+                capacity = (int)Math.Min((((long)capacity + 1) * 4 + 2) / 3, 1L << 30);
+            }
 
             if (!typeof(TKey).IsValueType)
             {

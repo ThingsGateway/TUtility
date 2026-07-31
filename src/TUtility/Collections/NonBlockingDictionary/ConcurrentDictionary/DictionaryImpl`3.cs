@@ -66,10 +66,6 @@ namespace System.Collections.Concurrent
 
         private const int MIN_SIZE = 8;
 
-        // targeted time span between resizes.
-        // if resizing more often than this, try expanding.
-        private const uint RESIZE_MILLIS_TARGET = 1000;
-
         // create an empty dictionary
         protected abstract DictionaryImpl<TKey, TKeyStore, TValue> CreateNew(int capacity);
 
@@ -158,11 +154,6 @@ namespace System.Collections.Concurrent
             }
 
             return false;
-        }
-
-        private static uint CurrentTickMillis()
-        {
-            return (uint)Environment.TickCount;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -944,11 +935,18 @@ namespace System.Collections.Concurrent
             }
         }
 
+        /// <summary>
+        /// 判断已分配槽位是否达到整理阈值，墓碑槽位也计入以便及时重建探测链。
+        /// </summary>
         internal bool TableIsCrowded()
         {
-            // 75% utilization, switch to a bigger table
-            return EstimatedSlotsUsed >= (_entries.Length / 4 * 3);
+            return EstimatedSlotsUsed >= ResizeThreshold(_entries.Length);
         }
+
+        /// <summary>
+        /// 计算容量对应的 75% 槽位整理阈值。
+        /// </summary>
+        private static int ResizeThreshold(int capacity) => capacity / 4 * 3;
 
         // Help along an existing resize operation.  This is just a fast cut-out
         // wrapper, to encourage inlining for the fast no-copy-in-progress case.
@@ -1064,20 +1062,12 @@ namespace System.Collections.Concurrent
             PromoteNewTable();
         }
 
+        /// <summary>
+        /// 在当前实例仍是顶层旧表时，以原子方式发布已经完成复制的新表。
+        /// </summary>
         private void PromoteNewTable()
         {
-            // Looking at the top-level table?
-            // Note that we might have
-            // nested in-progress copies and manage to finish a nested copy before
-            // finishing the top-level copy.  We only promote top-level copies.
-            if (_topDict._table == this)
-            {
-                // Attempt to promote
-                if (Interlocked.CompareExchange(ref _topDict._table, this._newTable, this) == this)
-                {
-                    _topDict._lastResizeTickMillis = CurrentTickMillis();
-                }
-            }
+            Interlocked.CompareExchange(ref _topDict._table, this._newTable, this);
         }
 
         // Copy slot 'idx' from the old table to the new table.  If this thread
@@ -1256,136 +1246,48 @@ namespace System.Collections.Concurrent
             return this._newTable ?? ResizeImpl(isForReprobe);
         }
 
-        // Resizing after too many probes.  "How Big???" heuristics are here.
-        // Callers will (not this routine) help any in-progress copy.
-        // Since this routine has a fast cutout for copy-already-started, callers
-        // MUST 'help_copy' lest we have a path which forever runs through
-        // 'resize' only to discover a copy-in-progress which never progresses.
+        /// <summary>
+        /// 根据存活元素和墓碑比例选择同容量整理或双倍扩容，并协调并发分配新表。
+        /// </summary>
+        /// <param name="isForReprobe">是否由探测链过长触发。</param>
+        /// <remarks>
+        /// 常规拥挤仅在待写入元素会使存活数量达到 75% 阈值时扩容；删除造成的拥挤保持原容量重建。
+        /// 探测链过长且墓碑少于存活元素时扩容，否则优先通过同容量重建清理墓碑。
+        /// 并发分配大表时允许首个竞争者先完成分配，其余竞争者按目标容量短暂等待并复用胜出实例。
+        /// </remarks>
         private DictionaryImpl<TKey, TKeyStore, TValue> ResizeImpl(bool isForReprobe)
         {
             const int MAX_SIZE = 1 << 30;
-            const int MAX_CHURN_SIZE = 1 << 20;
-
-            // First up: compute new table size.
             int oldlen = this._entries.Length;
-
-
             int oldsz = Size;
+            int allocatedSlots = allocatedSlotCount.Value;
+            bool shouldGrow = isForReprobe
+                ? allocatedSlots - oldsz < oldsz
+                : oldsz + 1 >= ResizeThreshold(oldlen);
+            int newsz = shouldGrow && oldlen < MAX_SIZE ? oldlen << 1 : oldlen;
 
-            // ---------- new cautious grow policy ----------
-
-            // 真实占用（更接近真实需求）
-            int required = allocatedSlotCount.Value;
-
-            // 分段增长因子（大表更保守）
-            double factor;
-            if (required < 256 * 1024)
-                factor = 2.0;
-            else if (required < 512 * 1024)
-                factor = 1.5;
-            else
-                factor = 1.2;
-
-            // 目标容量（基于真实需求）
-            long target = (long)(required * factor);
-
-            //if (target <= oldlen)
-            //    target = oldlen + 1;
-
-            // 最多允许翻倍，防止一次跳太大
-            long maxGrow = oldlen <= (MAX_SIZE >> 1) ? (long)oldlen << 1 : oldlen;
-            if (target > maxGrow)
-                target = maxGrow;
-
-            // 上限保护
-            if (target > MAX_SIZE)
-                target = MAX_SIZE;
-
-            int newsz = (int)target;
-
-            // 保底最小容量
-            newsz = Math.Max(newsz, MIN_SIZE);
-            // ---------- end new policy ----------
-
-            if (isForReprobe)
-            {
-                // if half slots are dead, just do regular resize
-                // otherwise we want to double the length to not come here too soon
-                if (allocatedSlotCount.Value < oldsz * 2)
-                {
-                    if (oldlen <= (MAX_SIZE / 2))
-                    {
-                        newsz = Math.Max(newsz, oldlen * 2);
-                    }
-                }
-            }
-
-            if (newsz <= oldlen)
-            {
-                // if new table would shrink or hold steady,
-                // we must be resizing because of churn.
-                // target churn based resize rate to be about 1 per RESIZE_TICKS_TARGET
-                var resizeSpan = CurrentTickMillis() - _topDict._lastResizeTickMillis;
-
-                // note that CurrentTicks() will wrap around every 50 days.
-                // For our purposes that is tolerable since it just
-                // adds a possibility that in some rare cases a churning resize will not be
-                // considered a churning one.
-                if (resizeSpan < RESIZE_MILLIS_TARGET)
-                {
-                    // last resize too recent, expand
-                    newsz = oldlen < MAX_CHURN_SIZE ? oldlen << 1 : oldlen;
-                }
-                else
-                {
-                    // do not allow shrink too fast
-                    newsz = Math.Max(newsz, (int)((long)oldlen * RESIZE_MILLIS_TARGET / resizeSpan));
-                }
-            }
-
-            // Align up to a power of 2
-            int aligned = Util.AlignToPowerOfTwo(newsz);
-
-            newsz = aligned;
-
-            // Estimate new array size. This is used for limiting spinwaiting when allocating large tables.
-            // Size calculation: 2 64bit words per table entry for simplicity.
             int kBs = newsz >> (10 - 4);
 
             var newTable = this._newTable;
 
-            // Now, if allocation is big enough,
-            // limit the number of threads actually allocating memory to a
-            // handful - lest we have 750 threads all trying to allocate a giant
-            // resized array.
-            // conveniently, Increment is also a full fence
             if (kBs > 0 && Interlocked.Increment(ref _resizers) >= 2)
             {
-                // Already 2 guys trying; wait and see
-                // See if resize is already in progress
                 if (newTable != null)
                 {
-                    return newTable;         // Use the new table already
+                    return newTable;
                 }
 
-                // spinwait for other allocators at the rate of: 1 msec / 32 kB
-                // 32 kB - > 1 msec
-                // MAX_SIZE -> 512 sec.
                 SpinWait.SpinUntil(() => this._newTable != null, kBs >> 5);
             }
 
-            // Last check, since the 'new' below is expensive and there is a chance
-            // that another thread slipped in a new table while we ran the heuristic.
             newTable = this._newTable;
-            // See if resize is already in progress
             if (newTable != null)
             {
-                return newTable;          // Use the new table already
+                return newTable;
             }
 
             newTable = this.CreateNew(newsz);
 
-            // The new table must be CAS'd in to ensure only 1 winner
             var prev = this._newTable ??
                         Interlocked.CompareExchange(ref this._newTable, newTable, null);
 
@@ -1393,11 +1295,8 @@ namespace System.Collections.Concurrent
             {
                 return prev;
             }
-            else
-            {
-                //System.Console.WriteLine(newsz + " :" + isForReprobe + " size:" + oldsz);
-                return newTable;
-            }
+
+            return newTable;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
