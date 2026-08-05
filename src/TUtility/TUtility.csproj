@@ -20,7 +20,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="TouchSocket.Core" Version="4.2.18" />
+		<PackageReference Include="TouchSocket.Core" Version="$(TouchSocketVersion)" />
 		<PackageReference Include="System.Text.Encoding.CodePages" Version="$(NET10Version)" />
 	</ItemGroup>
 
