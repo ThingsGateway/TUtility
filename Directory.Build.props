@@ -25,9 +25,9 @@
 			CS8765;CS8603;CS8602;CS8600;CS8601;
 
 		</NoWarn>
-		<TouchSocketVersion>4.3.0</TouchSocketVersion>
-		<TUtilityVersion>2.0.59</TUtilityVersion>
-		<TUtilityAnalyzerVersion>2.0.10</TUtilityAnalyzerVersion>
+		<TouchSocketVersion>4.3.1</TouchSocketVersion>
+		<TUtilityVersion>2.0.60</TUtilityVersion>
+		<TUtilityAnalyzerVersion>2.0.11</TUtilityAnalyzerVersion>
 		<LangVersion>preview</LangVersion>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
