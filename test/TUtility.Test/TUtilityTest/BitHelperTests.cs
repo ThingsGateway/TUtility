@@ -1,4 +1,5 @@
 ﻿using TUtility.BitExtension;
+
 using Xunit;
 
 namespace TUtility.Test.CommonTest

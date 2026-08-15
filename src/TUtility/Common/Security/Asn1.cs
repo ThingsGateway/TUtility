@@ -1,5 +1,6 @@
 ﻿using System.Security.Cryptography;
 using System.Text;
+
 using TUtility.StringExtension;
 
 #pragma warning disable CA2000 // 丢失范围之前释放对象

@@ -1,6 +1,8 @@
-using System.Text.Json;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Order;
+
+using System.Text.Json;
+
 using TUtility.Json.Extension;
 
 namespace TUtility.Benchmark;

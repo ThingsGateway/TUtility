@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+
 using TUtility.StringExtension;
 
 namespace TUtility;

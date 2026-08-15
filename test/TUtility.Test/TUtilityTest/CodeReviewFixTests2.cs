@@ -1,7 +1,9 @@
 ﻿using System.Reflection;
 using System.Text;
+
 using TUtility.Collections;
 using TUtility.StringExtension;
+
 using Xunit;
 
 namespace TUtility.Test.CommonTest;
