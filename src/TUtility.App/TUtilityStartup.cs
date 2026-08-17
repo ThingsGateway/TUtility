@@ -44,6 +44,7 @@ public class TUtilityStartup : AppStartup
     /// <param name="services">服务集合。</param>
     public override void ConfigureServices(IServiceCollection services)
     {
+        App.Init(services);
         services.AddOptions<LoggerOptions>()
    .BindConfiguration("LoggerOptions")
    .ValidateOnStart();

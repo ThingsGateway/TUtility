@@ -79,7 +79,10 @@ namespace TUtility
         {
             return (TService)GetRequiredService(typeof(TService), serviceProvider);
         }
-
+        internal static void Init(IServiceCollection services)
+        {
+            RootServiceCollection = services;
+        }
         /// <summary>
         /// 初始化应用根服务并注册应用停止回调。
         /// </summary>
@@ -167,6 +170,11 @@ namespace TUtility
         public static IHostEnvironment HostingEnvironment { get; internal set; }
 
         /// <summary>
+        /// 获取或设置当前应用的根服务集合。
+        /// </summary>
+        public static IServiceCollection RootServiceCollection { get; private set; }
+
+        /// <summary>
         /// 获取当前应用可用于扫描的有效程序集集合。
         /// </summary>
         /// <returns>去重后的有效程序集集合。</returns>
@@ -191,6 +199,7 @@ namespace TUtility
 
             return scanAssemblies.Distinct();
         }
+
 
     }
 }
