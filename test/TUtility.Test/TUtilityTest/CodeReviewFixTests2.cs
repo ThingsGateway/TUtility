@@ -131,6 +131,21 @@ public class CodeReviewFixTests2
         Assert.Equal(-1, interval);
     }
 
+    /// <summary>验证 Cron 定时器首次执行后仍会按表达式安排下一次触发。</summary>
+    [Fact]
+    public void TimerX_CronSchedule_ShouldContinueAfterFirstExecution()
+    {
+        using var timer = new TimerX(_ => { }, null, "1 */1 * * * ?", $"cron-{Guid.NewGuid():N}");
+        var setAndGetNextTime = typeof(TimerX).GetMethod("SetAndGetNextTime", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        Assert.NotNull(setAndGetNextTime);
+
+        var interval = (Int32)setAndGetNextTime.Invoke(timer, [0])!;
+
+        Assert.True(interval > 0);
+        Assert.True(timer.NextTime > timer.Scheduler.GetNow());
+    }
+
     #endregion
 
     #region C3: ReflectHelper.GetMethods paramCount=-1

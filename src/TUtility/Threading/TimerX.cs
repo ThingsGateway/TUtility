@@ -495,7 +495,7 @@ public class TimerX : ITimerx
             var nextInterval = (Int32)(_nextTick - Runtime.TickCount64);
             return nextInterval > 0 ? nextInterval : 1;
         }
-        if (Period == 0) return -1;
+        if (Period == 0 && _crons == null) return -1;
 
         int minPeriod = (Period == 1) ? ((Timers % 2 == 1) ? 0 : 1) : 1;
         int adjustedPeriod = Period - ms;

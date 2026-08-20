@@ -291,6 +291,18 @@ public class CronTests
         Assert.Equal(new DateTime(2024, 6, 15, 12, 0, 1), next);
     }
 
+    /// <summary>验证每分钟第 1 秒表达式能够连续计算后续触发点。</summary>
+    [Fact]
+    public void GetNext_EveryMinuteAtSecondOne_ShouldKeepRecurring()
+    {
+        var cron = new Cron("1 */1 * * * ?");
+        var first = cron.GetNext(new DateTime(2026, 8, 20, 10, 30, 0));
+        var second = cron.GetNext(first);
+
+        Assert.Equal(new DateTime(2026, 8, 20, 10, 30, 1), first);
+        Assert.Equal(new DateTime(2026, 8, 20, 10, 31, 1), second);
+    }
+
     [Fact]
     public void GetNext_SpecificSecond_ShouldReturnNextOccurrence()
     {
