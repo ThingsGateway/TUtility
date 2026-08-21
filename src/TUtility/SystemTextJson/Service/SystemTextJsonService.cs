@@ -108,8 +108,10 @@ public class SystemTextJsonService
 
         AddConverter<SystemTextJsonByteArrayToNumberArrayConverter>(options, static () => new SystemTextJsonByteArrayToNumberArrayConverter());
         AddConverter<SystemTextJsonJsonElementConverter>(options, static () => new SystemTextJsonJsonElementConverter());
+        AddConverter<SystemTextJsonXmlElementConverter>(options, static () => new SystemTextJsonXmlElementConverter());
+        AddConverter<SystemTextJsonXElementConverter>(options, static () => new SystemTextJsonXElementConverter());
 
-
+        
         AddConverter<SystemTextJsonEncodingConverter>(options, static () => new SystemTextJsonEncodingConverter());
         AddConverter<JsonStringEnumConverter<LogLevel>>(options, static () => new JsonStringEnumConverter<LogLevel>());
     }
