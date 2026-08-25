@@ -111,7 +111,7 @@ public class SystemTextJsonService
         AddConverter<SystemTextJsonXmlElementConverter>(options, static () => new SystemTextJsonXmlElementConverter());
         AddConverter<SystemTextJsonXElementConverter>(options, static () => new SystemTextJsonXElementConverter());
 
-        
+
         AddConverter<SystemTextJsonEncodingConverter>(options, static () => new SystemTextJsonEncodingConverter());
         AddConverter<JsonStringEnumConverter<LogLevel>>(options, static () => new JsonStringEnumConverter<LogLevel>());
     }
