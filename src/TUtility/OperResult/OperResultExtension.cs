@@ -22,14 +22,7 @@ public static class OperResultExtension
     /// <returns>操作结果。</returns>
     public static OperResult<object> GetOperResult(this IOperResult data)
     {
-        OperResult<object> result = new(data);
-
-        if (data is IOperResult<object> oper)
-        {
-            result.Content = oper.Content;
-        }
-
-        return result;
+        return new(data) { Content = data.GetContent() };
     }
 
     /// <summary>

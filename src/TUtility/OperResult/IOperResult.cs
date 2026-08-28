@@ -20,6 +20,12 @@ namespace TUtility;
 public interface IOperResult : IRequestInfo
 {
     /// <summary>
+    /// 获取不限定类型的返回对象，供统一响应等非泛型边界读取。
+    /// </summary>
+    /// <returns>泛型操作结果的返回对象；非泛型操作结果返回 <see langword="null"/>。</returns>
+    object? GetContent() => null;
+
+    /// <summary>
     /// 返回消息
     /// </summary>
     string? ErrorMessage { get; set; }
@@ -46,6 +52,9 @@ public interface IOperResult : IRequestInfo
 /// </summary>
 public interface IOperResult<out T> : IOperResult
 {
+    /// <inheritdoc/>
+    object? IOperResult.GetContent() => Content;
+
     /// <summary>
     /// 返回对象
     /// </summary>

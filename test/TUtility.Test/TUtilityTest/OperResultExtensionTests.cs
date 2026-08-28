@@ -4,6 +4,19 @@ namespace TUtility.Test.CommonTest;
 
 public class OperResultExtensionTests
 {
+    /// <summary>
+    /// 验证值类型内容能够跨越非泛型操作结果边界，且只在读取时装箱。
+    /// </summary>
+    [Fact]
+    public void GetOperResult_FromValueTypeOperResult_CopiesContent()
+    {
+        IOperResult data = new OperResult<int> { Content = 42 };
+
+        var result = data.GetOperResult();
+
+        Assert.Equal(42, result.Content);
+    }
+
     [Fact]
     public void GetOperResult_FromGenericOperResult_CopiesCommonFieldsAndContent()
     {
