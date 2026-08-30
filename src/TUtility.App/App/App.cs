@@ -178,6 +178,7 @@ namespace TUtility
         /// 获取当前应用可用于扫描的有效程序集集合。
         /// </summary>
         /// <returns>去重后的有效程序集集合。</returns>
+        /// <remarks>动态代理程序集不承载应用插件，其未完成类型也不能参与导出类型扫描。</remarks>
         public static IEnumerable<Assembly> GetAssemblies()
         {
             // 获取入口程序集
@@ -190,6 +191,8 @@ namespace TUtility
             // 通过 AppDomain.CurrentDomain 扫描，默认为延迟加载，正常只能扫描到 此程序集 和 入口程序集（启动层）
             var scanAssemblies = CurrentAssemblies
                                      .Where(assembly =>
+                                             !assembly.IsDynamic
+                                             &&
                                              // 排除 System，Microsoft，netstandard 开头的程序集
                                              !assembly.FullName.StartsWith(nameof(System))
                                              && !assembly.FullName.StartsWith(nameof(Microsoft))
