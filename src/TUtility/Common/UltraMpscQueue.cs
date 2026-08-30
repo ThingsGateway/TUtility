@@ -70,6 +70,11 @@ public sealed class UltraMpscQueue<T>
 
     volatile Segment _tail;
 
+    /// <summary>
+    /// 已发布但尚未出队的元素数，避免 Count 遍历所有分段。
+    /// </summary>
+    long _count;
+
     Padding _pad2;
 #pragma warning restore CA1823
 #pragma warning restore CS0169
@@ -98,6 +103,7 @@ public sealed class UltraMpscQueue<T>
             if (index < SegmentSize)
             {
                 tail.Buffer[index] = item;
+                Interlocked.Increment(ref _count);
                 Volatile.Write(ref tail.Sequence[index], (byte)1);
                 return;
             }
@@ -169,6 +175,7 @@ public sealed class UltraMpscQueue<T>
             item = head.Buffer[read];
             head.Buffer[read] = default!;
             Volatile.Write(ref head.Sequence[read], (byte)0);
+            Interlocked.Decrement(ref _count);
             return true;
         }
     }
@@ -263,6 +270,7 @@ public sealed class UltraMpscQueue<T>
 
             head.ReadIndex += actualCopy;
             count += actualCopy;
+            Interlocked.Add(ref _count, -actualCopy);
         }
 
         return count;
@@ -329,6 +337,7 @@ public sealed class UltraMpscQueue<T>
 
             head.ReadIndex += actualCopy;
             count += actualCopy;
+            Interlocked.Add(ref _count, -actualCopy);
         }
 
         return count;
@@ -384,33 +393,9 @@ public sealed class UltraMpscQueue<T>
     }
 
     /// <summary>
-    /// 获取遍历当前分段得到的队列元素估算数量。
+    /// 获取已经发布但尚未出队的队列元素数量。
     /// </summary>
-    /// <remarks>并发入队或出队期间结果可能发生变化，但读取不会在生产者路径制造全局计数热点。</remarks>
-    public long Count
-    {
-        get
-        {
-            long count = 0;
-            var segment = _head;
-            var tail = _tail;
-
-            while (segment != null)
-            {
-                int read = Math.Min(Volatile.Read(ref segment.ReadIndex), SegmentSize);
-                int write = Math.Min(Volatile.Read(ref segment.WriteIndex), SegmentSize);
-                if (write > read)
-                    count += write - read;
-
-                if (ReferenceEquals(segment, tail))
-                    break;
-
-                segment = Volatile.Read(ref segment.Next);
-            }
-
-            return count;
-        }
-    }
+    public long Count => Math.Max(0, Volatile.Read(ref _count));
 
     /// <summary>
     /// 获取队列是否为空。
@@ -419,9 +404,7 @@ public sealed class UltraMpscQueue<T>
     {
         get
         {
-            var head = _head;
-            return Volatile.Read(ref head.ReadIndex) >= Volatile.Read(ref head.WriteIndex)
-                && Volatile.Read(ref head.Next) == null;
+            return Volatile.Read(ref _count) == 0;
         }
     }
 }
