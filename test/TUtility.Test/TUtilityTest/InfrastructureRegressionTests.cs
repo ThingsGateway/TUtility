@@ -52,7 +52,7 @@ public class InfrastructureRegressionTests
         cache.Set("a", 1, 0);
         cache.Set("b", 2, 0);
         cache.Set("c", 3, 0);
-        typeof(MemoryCache).GetField("_count", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(cache, 0);
+        cache._count = 0;
 
         InvokeCleanup(cache);
 
@@ -66,7 +66,7 @@ public class InfrastructureRegressionTests
         using var cache = new MemoryCache();
         cache.Set("expired", 1, 1);
         Thread.Sleep(1200);
-        typeof(MemoryCache).GetField("_count", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(cache, 0);
+        cache._count = 0;
 
         InvokeCleanup(cache);
 
@@ -96,7 +96,7 @@ public class InfrastructureRegressionTests
         cache.Set("a", 1, 0);
         cache.Set("b", 2, 0);
         cache.Set("c", 3, 0);
-        typeof(MemoryCache<string, int>).GetField("_count", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(cache, 0);
+        cache._count = 0;
 
         InvokeCleanup(cache);
 
@@ -132,14 +132,14 @@ public class InfrastructureRegressionTests
         log.MaxMegabytes = 1;
         try
         {
-            var first = GetLogFile(log);
+            var first = log.GetLogFile()!;
             File.WriteAllBytes(first, new byte[128]);
 
-            var second = GetLogFile(log);
+            var second = log.GetLogFile()!;
             Assert.Equal(first, second);
 
             File.WriteAllBytes(first, new byte[1024 * 1024 + 1]);
-            var rotated = GetLogFile(log);
+            var rotated = log.GetLogFile()!;
 
             Assert.NotEqual(first, rotated);
         }
@@ -248,20 +248,19 @@ public class InfrastructureRegressionTests
         Assert.Equal("admin", decoder["role"]);
     }
 
-    private static void InvokeCleanup(object cache)
+    private static void InvokeCleanup(MemoryCache cache)
     {
-        cache.GetType().GetMethod("RemoveNotAlive", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(cache, [null]);
+        cache.RemoveNotAlive(null);
     }
 
-    private static string GetLogFile(TextFileLog log)
+    private static void InvokeCleanup(MemoryCache<string, int> cache)
     {
-        return (string)typeof(TextFileLog).GetMethod("GetLogFile", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(log, null)!;
+        cache.RemoveNotAlive(null);
     }
 
     private static int GetAddedResolverCount()
     {
-        var value = typeof(SystemTextJsonService).GetField("_addedResolvers", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
-        return (int)value.GetType().GetProperty("Count")!.GetValue(value)!;
+        return SystemTextJsonService._addedResolvers.Count;
     }
 
     private sealed class FilterItem

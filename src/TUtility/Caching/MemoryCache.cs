@@ -67,7 +67,7 @@ public class MemoryCache : SafetyDestructionDisposableObject
 
 
     #region 缓存属性
-    private Int32 _count;
+    internal Int32 _count;
     /// <summary>缓存项。原子计数</summary>
     public Int32 Count => _count;
 
@@ -457,7 +457,7 @@ public class MemoryCache : SafetyDestructionDisposableObject
     private TimerX? _clearTimer;
 
     /// <summary>移除过期的缓存项</summary>
-    private void RemoveNotAlive(Object? state)
+    internal void RemoveNotAlive(Object? state)
     {
         var tx = _clearTimer;
         if (tx != null /*&& tx.Period == 60_000*/) tx.Period = Period * 1000;

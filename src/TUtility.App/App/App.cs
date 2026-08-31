@@ -86,15 +86,15 @@ namespace TUtility
         /// <summary>
         /// 初始化应用根服务并注册应用停止回调。
         /// </summary>
-        /// <param name="serviceProvider">应用根服务提供器。</param>
-        public static void Init(IServiceProvider serviceProvider)
+        /// <param name="serviceProvider">应用根服务提供器；为空时清除当前根服务且不注册停止回调。</param>
+        public static void Init(IServiceProvider? serviceProvider)
         {
-            RootServices = serviceProvider;
-            HostApplicationLifetime.ApplicationStopping.Register(() =>
-            {
-                //应用停止时执行的代码
-                OnExit();
-            });
+            RootServices = serviceProvider!;
+            _hostApplicationLifetime = null;
+            if (serviceProvider == null)
+                return;
+
+            HostApplicationLifetime.ApplicationStopping.Register(OnExit);
         }
 
         #region 退出事件

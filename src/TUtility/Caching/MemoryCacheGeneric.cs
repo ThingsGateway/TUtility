@@ -60,7 +60,7 @@ public class MemoryCache<TKey, TValue> : SafetyDestructionDisposableObject where
 
     #region 缓存属性
 
-    private Int32 _count;
+    internal Int32 _count;
     /// <summary>
     /// 缓存项数量。
     /// </summary>
@@ -444,7 +444,7 @@ public class MemoryCache<TKey, TValue> : SafetyDestructionDisposableObject where
 
     private TimerX? _clearTimer;
 
-    private void RemoveNotAlive(Object? state)
+    internal void RemoveNotAlive(Object? state)
     {
         var tx = _clearTimer;
         if (tx != null) tx.Period = Period * 1000;

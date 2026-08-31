@@ -512,7 +512,7 @@ public partial class MachineInfo
         }
     }
 
-    private readonly ICollection<String> _excludes = [];
+    internal readonly ICollection<String> _excludes = [];
 
     /// <summary>获取实时数据，如CPU、内存、温度</summary>
     public void Refresh()
@@ -893,7 +893,7 @@ public partial class MachineInfo
         return null;
     }
 
-    private static Boolean TryRead(String fileName, [NotNullWhen(true)] out String? value)
+    internal static Boolean TryRead(String fileName, [NotNullWhen(true)] out String? value)
     {
         value = null;
 

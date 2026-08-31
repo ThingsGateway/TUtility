@@ -1,5 +1,4 @@
 ﻿using System.Collections.Concurrent;
-using System.Reflection;
 
 using Xunit;
 
@@ -756,18 +755,7 @@ public class NonBlockingDictionaryTests
     /// </summary>
     private static int GetTableCapacity<TKey, TValue>(NonBlockingDictionary<TKey, TValue> dictionary) where TKey : notnull
     {
-        var table = GetTable(dictionary);
-
-        for (var type = table.GetType(); type is not null; type = type.BaseType)
-        {
-            var capacityField = type.GetField("_capacity", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
-            if (capacityField is not null)
-            {
-                return (int)capacityField.GetValue(table)!;
-            }
-        }
-
-        throw new InvalidOperationException("未找到字典逻辑容量。");
+        return dictionary.TableCapacity;
     }
 
     /// <summary>
@@ -775,27 +763,7 @@ public class NonBlockingDictionaryTests
     /// </summary>
     private static int[] GetTableSegmentLengths<TKey, TValue>(NonBlockingDictionary<TKey, TValue> dictionary) where TKey : notnull
     {
-        var table = GetTable(dictionary);
-
-        for (var type = table.GetType(); type is not null; type = type.BaseType)
-        {
-            var segmentsField = type.GetField("_entrySegments", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
-            if (segmentsField?.GetValue(table) is Array segments)
-            {
-                return segments.Cast<Array>().Select(segment => segment.Length).ToArray();
-            }
-        }
-
-        throw new InvalidOperationException("未找到字典槽位段。");
-    }
-
-    /// <summary>
-    /// 读取字典当前发布的内部表实例，供容量和分段布局断言使用。
-    /// </summary>
-    private static object GetTable<TKey, TValue>(NonBlockingDictionary<TKey, TValue> dictionary) where TKey : notnull
-    {
-        var tableField = dictionary.GetType().GetField("_table", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        return tableField.GetValue(dictionary)!;
+        return dictionary.TableSegmentLengths;
     }
 
     #endregion

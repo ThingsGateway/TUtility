@@ -30,6 +30,12 @@ namespace System.Collections.Concurrent
     {
         private readonly bool _valueIsValueType = typeof(TValue).IsValueType;
         internal DictionaryImpl<TKey, TValue> _table;
+
+        /// <summary>返回当前内部表的逻辑容量。</summary>
+        internal int TableCapacity => _table.Capacity;
+
+        /// <summary>返回当前内部表各槽位段长度。</summary>
+        internal int[] TableSegmentLengths => _table.SegmentLengths;
         internal object _sweeperInstance;
         internal int _sweepRequests;
 

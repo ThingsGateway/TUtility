@@ -141,7 +141,7 @@ public class TextFileLog : Logger
 
     /// <summary>获取日志文件路径</summary>
     /// <returns></returns>
-    private string? GetLogFile()
+    internal string? GetLogFile()
     {
         // 单日志文件
         if (_isFile) return LogPath;

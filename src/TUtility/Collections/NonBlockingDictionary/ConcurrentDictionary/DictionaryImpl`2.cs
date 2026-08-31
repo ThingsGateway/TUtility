@@ -18,6 +18,12 @@ namespace System.Collections.Concurrent
         internal abstract void Clear();
         internal abstract int Count { get; }
 
+        /// <summary>返回当前哈希表逻辑容量。</summary>
+        internal abstract int Capacity { get; }
+
+        /// <summary>返回当前哈希表各槽位段长度。</summary>
+        internal abstract int[] SegmentLengths { get; }
+
         internal abstract object TryGetValue(TKey key);
         internal abstract bool PutIfMatch(TKey key, TValue newVal, ref TValue oldValue, ValueMatch match);
         internal abstract bool RemoveIfMatch(TKey key, ref TValue oldValue, ValueMatch match);

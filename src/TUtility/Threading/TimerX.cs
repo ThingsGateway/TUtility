@@ -78,7 +78,7 @@ public class TimerX : ITimerx
     /// <summary>基准时间。开机时间</summary>
     private static DateTime _baseTime;
 
-    private Int64 _nextTick;
+    internal Int64 _nextTick;
     /// <summary>下一次执行时间。开机以来嘀嗒数，无惧时间回拨问题</summary>
     public Int64 NextTick => _nextTick;
 
@@ -119,7 +119,7 @@ public class TimerX : ITimerx
     /// <summary>Cron表达式，实现复杂的定时逻辑</summary>
     public IReadOnlyCollection<Cron>? Crons => _crons;
 
-    private DateTime _AbsolutelyNext;
+    internal DateTime _AbsolutelyNext;
     private readonly Cron[]? _crons;
 
     internal bool IsValueTask { get; }

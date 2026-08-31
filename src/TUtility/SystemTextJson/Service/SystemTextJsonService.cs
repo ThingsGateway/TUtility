@@ -202,7 +202,7 @@ public class SystemTextJsonService
     /// <summary>
     /// 已添加的解析器列表。
     /// </summary>
-    static ConcurrentList<JsonSerializerContext> _addedResolvers = new();
+    internal static ConcurrentList<JsonSerializerContext> _addedResolvers = new();
     /// <summary>
     /// 添加默认解析器。
     /// </summary>

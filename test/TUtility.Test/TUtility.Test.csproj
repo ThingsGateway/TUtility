@@ -6,6 +6,8 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<EnableAOT>false</EnableAOT>
+		<SignAssembly>True</SignAssembly>
+		<AssemblyOriginatorKeyFile>..\..\ThingsGateway.snk</AssemblyOriginatorKeyFile>
 		<DisablePerfAnalyzer>true</DisablePerfAnalyzer>
 	</PropertyGroup>
 

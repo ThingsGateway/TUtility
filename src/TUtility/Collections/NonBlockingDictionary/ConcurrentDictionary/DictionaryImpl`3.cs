@@ -35,6 +35,12 @@ namespace System.Collections.Concurrent
         /// <summary>当前表可参与散列探测的逻辑槽位总数。</summary>
         private readonly int _capacity;
 
+        /// <summary>返回当前哈希表逻辑容量。</summary>
+        internal override int Capacity => _capacity;
+
+        /// <summary>返回当前哈希表各槽位段长度。</summary>
+        internal override int[] SegmentLengths => _entrySegments.Select(static segment => segment.Length).ToArray();
+
         /// <summary>首槽位映射使用的无除法取模乘数。</summary>
         private readonly ulong _fastModMultiplier;
 

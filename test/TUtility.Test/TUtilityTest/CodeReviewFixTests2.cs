@@ -70,16 +70,10 @@ public class CodeReviewFixTests2
     public void TimerX_PeriodicSchedule_ShouldCompensateDispatchLateness()
     {
         using var timer = new TimerX(_ => { }, null, 10000, 1000, $"drift-{Guid.NewGuid():N}");
-        var nextTickField = typeof(TimerX).GetField("_nextTick", BindingFlags.NonPublic | BindingFlags.Instance);
-        var setAndGetNextTime = typeof(TimerX).GetMethod("SetAndGetNextTime", BindingFlags.NonPublic | BindingFlags.Instance);
-
-        Assert.NotNull(nextTickField);
-        Assert.NotNull(setAndGetNextTime);
-
         var now = Runtime.TickCount64;
-        nextTickField.SetValue(timer, now - 200);
+        timer._nextTick = now - 200;
 
-        var interval = (Int32)setAndGetNextTime.Invoke(timer, [0])!;
+        var interval = timer.SetAndGetNextTime(0);
 
         Assert.InRange(interval, 700, 999);
     }
@@ -88,16 +82,10 @@ public class CodeReviewFixTests2
     public void TimerX_AbsoluteSchedule_ShouldUseConfiguredPeriod()
     {
         using var timer = new TimerX(_ => { }, null, DateTime.Now.AddSeconds(10), 1000, $"absolute-{Guid.NewGuid():N}");
-        var absolutelyNextField = typeof(TimerX).GetField("_AbsolutelyNext", BindingFlags.NonPublic | BindingFlags.Instance);
-        var setAndGetNextTime = typeof(TimerX).GetMethod("SetAndGetNextTime", BindingFlags.NonPublic | BindingFlags.Instance);
-
-        Assert.NotNull(absolutelyNextField);
-        Assert.NotNull(setAndGetNextTime);
-
         var now = timer.Scheduler.GetNow();
-        absolutelyNextField.SetValue(timer, now.AddMilliseconds(-200));
+        timer._AbsolutelyNext = now.AddMilliseconds(-200);
 
-        var interval = (Int32)setAndGetNextTime.Invoke(timer, [200])!;
+        var interval = timer.SetAndGetNextTime(200);
 
         Assert.InRange(interval, 700, 999);
     }
@@ -106,13 +94,9 @@ public class CodeReviewFixTests2
     public void TimerX_AbsolutelySetter_ShouldKeepExistingScheduleAsBase()
     {
         using var timer = new TimerX(_ => { }, null, 10000, 1000, $"absolute-setter-{Guid.NewGuid():N}");
-        var absolutelyNextField = typeof(TimerX).GetField("_AbsolutelyNext", BindingFlags.NonPublic | BindingFlags.Instance);
-
-        Assert.NotNull(absolutelyNextField);
-
         var nextTime = timer.NextTime;
         timer.Absolutely = true;
-        var absolutelyNext = (DateTime)absolutelyNextField.GetValue(timer)!;
+        var absolutelyNext = timer._AbsolutelyNext;
 
         Assert.InRange(Math.Abs((absolutelyNext - nextTime).TotalMilliseconds), 0, 50);
     }
@@ -121,12 +105,8 @@ public class CodeReviewFixTests2
     public void TimerX_PeriodZero_ShouldStopInsteadOfLooping()
     {
         using var timer = new TimerX(_ => { }, null, 10000, 1000, $"zero-period-{Guid.NewGuid():N}");
-        var setAndGetNextTime = typeof(TimerX).GetMethod("SetAndGetNextTime", BindingFlags.NonPublic | BindingFlags.Instance);
-
-        Assert.NotNull(setAndGetNextTime);
-
         timer.Period = 0;
-        var interval = (Int32)setAndGetNextTime.Invoke(timer, [0])!;
+        var interval = timer.SetAndGetNextTime(0);
 
         Assert.Equal(-1, interval);
     }
@@ -136,11 +116,7 @@ public class CodeReviewFixTests2
     public void TimerX_CronSchedule_ShouldContinueAfterFirstExecution()
     {
         using var timer = new TimerX(_ => { }, null, "1 */1 * * * ?", $"cron-{Guid.NewGuid():N}");
-        var setAndGetNextTime = typeof(TimerX).GetMethod("SetAndGetNextTime", BindingFlags.NonPublic | BindingFlags.Instance);
-
-        Assert.NotNull(setAndGetNextTime);
-
-        var interval = (Int32)setAndGetNextTime.Invoke(timer, [0])!;
+        var interval = timer.SetAndGetNextTime(0);
 
         Assert.True(interval > 0);
         Assert.True(timer.NextTime > timer.Scheduler.GetNow());
@@ -172,10 +148,7 @@ public class CodeReviewFixTests2
     public void MachineInfo_Excludes_ShouldContainCpuRate()
     {
         var mi = new MachineInfo();
-        var field = mi.GetType().GetField("_excludes", BindingFlags.NonPublic | BindingFlags.Instance);
-        Assert.NotNull(field);
-        var excludes = field.GetValue(mi) as ICollection<string>;
-        Assert.NotNull(excludes);
+        var excludes = mi._excludes;
         Assert.DoesNotContain("_excludes", excludes);
     }
 
@@ -540,12 +513,9 @@ public class CodeReviewFixTests2
         try
         {
             File.WriteAllText(tempFile, "test-content");
-            var method = typeof(MachineInfo).GetMethod("TryRead", BindingFlags.NonPublic | BindingFlags.Static);
-            Assert.NotNull(method);
-            var parameters = new object?[] { tempFile, null };
-            var result = (bool)method.Invoke(null, parameters)!;
+            var result = MachineInfo.TryRead(tempFile, out var content);
             Assert.True(result, "TryRead should return true when file exists and is readable");
-            Assert.Equal("test-content", parameters[1]);
+            Assert.Equal("test-content", content);
         }
         finally
         {
