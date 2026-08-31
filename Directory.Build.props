@@ -26,8 +26,8 @@
 
 		</NoWarn>
 		<TouchSocketVersion>4.3.4</TouchSocketVersion>
-		<TUtilityVersion>2.0.68</TUtilityVersion>
-		<TUtilityAnalyzerVersion>2.0.14</TUtilityAnalyzerVersion>
+		<TUtilityVersion>2.0.69</TUtilityVersion>
+		<TUtilityAnalyzerVersion>2.0.15</TUtilityAnalyzerVersion>
 		<LangVersion>preview</LangVersion>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
