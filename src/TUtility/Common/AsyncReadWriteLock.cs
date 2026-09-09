@@ -124,6 +124,27 @@ public class AsyncReadWriteLock : IDisposable
         }
     }
 
+    /// <summary>
+    /// 获取可响应取消的写锁；取消发生在锁交接前或刚取得锁时都会释放本次写锁。
+    /// </summary>
+    /// <param name="cancellationToken">等待或进入写锁期间的取消令牌。</param>
+    /// <returns>已取得的写锁。</returns>
+    public async ValueTask<IDisposable> WriterLockAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var writer = await WriterLockAsync().ConfigureAwait(false);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return writer;
+        }
+        catch
+        {
+            writer.Dispose();
+            throw;
+        }
+    }
+
 
     private object lockObject = new();
     private void ReleaseWriter()
