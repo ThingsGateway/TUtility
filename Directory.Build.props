@@ -25,14 +25,14 @@
 			CS8765;CS8603;CS8602;CS8600;CS8601;
 
 		</NoWarn>
-		<TouchSocketVersion>4.3.6</TouchSocketVersion>
+		<TouchSocketVersion>4.3.7</TouchSocketVersion>
 		<TUtilityVersion>2.0.71</TUtilityVersion>
 		<TUtilityAnalyzerVersion>2.0.16</TUtilityAnalyzerVersion>
 		<LangVersion>preview</LangVersion>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
-		<NET10Version>10.0.11</NET10Version>
-		<NET8Version>8.0.30</NET8Version>
+		<NET10Version>10.0.12</NET10Version>
+		<NET8Version>8.0.31</NET8Version>
 		<SatelliteResourceLanguages>zh-Hans;en-US</SatelliteResourceLanguages>
 
 	</PropertyGroup>
