@@ -9,85 +9,94 @@
 //------------------------------------------------------------------------------
 
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Text.RegularExpressions;
 namespace TUtility;
 
 /// <summary>
-/// Uri格式校验
+/// 校验网络端点，支持端口、域名、IPv4、方括号 IPv6 及可选的协议前缀。
 /// </summary>
 [AttributeUsage(AttributeTargets.Property, AllowMultiple = false)]
 public sealed partial class UriValidationAttribute : ValidationAttribute
 {
-    private static readonly Regex Ipv4Regex = Ipv4Regexgen();
-    private static readonly Regex Ipv6Regex = Ipv6Regexgen();
-    private static readonly Regex DomainRegex = DomainRegexgen();
-
-    /// <inheritdoc/>
+    /// <summary>
+    /// 可选字段允许空值；以“://”分隔的前缀不限制内容，仅校验其后的地址，不触发域名解析或网络连接。
+    /// </summary>
     protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
     {
         var uriString = value?.ToString();
         if (string.IsNullOrWhiteSpace(uriString)) return ValidationResult.Success;
 
-        // 验证端口号
-        if (int.TryParse(uriString, out int port))
+        if (DigitsRegex().IsMatch(uriString))
         {
-            if (port <= 0 || port > 65535)
-            {
-                return new ValidationResult("The port number must be an integer between 1 and 65535");
-            }
-        }
-        else if (Ipv4Regex.IsMatch(uriString))
-        {
-            // IPv4 验证
-            var ipPart = uriString.Split(':')[0];
-            int start = 0;
-            int dotCount = 0;
-            for (int i = 0; i <= ipPart.Length; i++)
-            {
-                if (i == ipPart.Length || ipPart[i] == '.')
-                {
-                    var len = i - start;
-                    if (len <= 0 || len > 3)
-                    {
-                        return new ValidationResult("Each segment of the IPv4 address value must be between 0 and 255");
-                    }
-                    int valueSeg = 0;
-                    for (int j = start; j < i; j++)
-                    {
-                        char c = ipPart[j];
-                        if (c < '0' || c > '9')
-                        {
-                            return new ValidationResult("Each segment of the IPv4 address value must be between 0 and 255");
-                        }
-                        valueSeg = valueSeg * 10 + (c - '0');
-                        if (valueSeg > 255)
-                        {
-                            return new ValidationResult("Each segment of the IPv4 address value must be between 0 and 255");
-                        }
-                    }
-                    dotCount++;
-                    start = i + 1;
-                }
-            }
-            if (dotCount != 4)
-            {
-                return new ValidationResult("Each segment of the IPv4 address value must be between 0 and 255");
-            }
-        }
-        else if (!Ipv6Regex.IsMatch(uriString) && !DomainRegex.IsMatch(uriString))
-        {
-            // 其他格式验证失败
-            return new ValidationResult("The format of the input URI string does not meet the requirements");
+            return IsValidPort(uriString) ? ValidationResult.Success
+                : new ValidationResult("The port number must be an integer between 1 and 65535");
         }
 
-        // 验证通过
+        var prefixSeparator = uriString.IndexOf("://", StringComparison.Ordinal);
+        if (prefixSeparator == 0)
+            return new ValidationResult("The format of the input URI string does not meet the requirements");
+
+        var endpoint = prefixSeparator > 0 ? uriString[(prefixSeparator + 3)..] : uriString;
+        var match = EndpointRegex().Match(endpoint);
+        if (!match.Success || !IsValidHost(match.Groups["host"].Value))
+            return new ValidationResult("The format of the input URI string does not meet the requirements");
+
+        var portGroup = match.Groups["port"];
+        if (portGroup.Success && !IsValidPort(portGroup.Value))
+            return new ValidationResult("The port number must be an integer between 1 and 65535");
+
         return ValidationResult.Success;
     }
 
-    [GeneratedRegex(@"^\d{1,3}(\.\d{1,3}){3}(:\d+)?$", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
-    private static partial Regex Ipv4Regexgen();
-    [GeneratedRegex(@"^\[*::\*\](?::\d+)?$", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
-    private static partial Regex Ipv6Regexgen();
-    [GeneratedRegex(@"^([\w+.-]+)://([\w.-]+)(:\d+)?$", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant)]
-    private static partial Regex DomainRegexgen();
+    /// <summary>
+    /// 独立端口与端点中的显式端口使用相同范围，禁止零端口和溢出值。
+    /// </summary>
+    private static bool IsValidPort(string value) =>
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var port) && port is >= 1 and <= 65535;
+
+    /// <summary>
+    /// 区分数字地址与域名，防止无效或缩写 IPv4 被当作域名接受；国际化域名按编码后的标签校验。
+    /// </summary>
+    private static bool IsValidHost(string host)
+    {
+        if (host.StartsWith('['))
+            return IPAddress.TryParse(host[1..^1], out var address) && address.AddressFamily == AddressFamily.InterNetworkV6;
+
+        if (NumericHostRegex().IsMatch(host))
+        {
+            var segments = host.Split('.');
+            return segments.Length == 4 && segments.All(segment => segment.Length is >= 1 and <= 3
+                && byte.TryParse(segment, NumberStyles.None, CultureInfo.InvariantCulture, out _));
+        }
+
+        try
+        {
+            var domain = new IdnMapping().GetAscii(host);
+            if (domain.EndsWith('.')) domain = domain[..^1];
+            return domain.Length <= 253 && domain.Split('.').All(label => DnsLabelRegex().IsMatch(label));
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>仅将十进制数字识别为独立端口。</summary>
+    [GeneratedRegex(@"\A[0-9]+\z", RegexOptions.CultureInvariant)]
+    private static partial Regex DigitsRegex();
+
+    /// <summary>端点不包含用户信息、路径、查询或片段；允许地址末尾的根斜杠。</summary>
+    [GeneratedRegex(@"\A(?<host>\[[0-9a-fA-F:.]+\]|[^:/?#\\@\s%\[\]]+)(?::(?<port>[0-9]+))?/?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex EndpointRegex();
+
+    /// <summary>纯数字和点组成的主机必须按完整 IPv4 校验。</summary>
+    [GeneratedRegex(@"\A[0-9.]+\z", RegexOptions.CultureInvariant)]
+    private static partial Regex NumericHostRegex();
+
+    /// <summary>域名标签限长六十三字符，且不得以连字符开头或结尾。</summary>
+    [GeneratedRegex(@"\A[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex DnsLabelRegex();
 }
