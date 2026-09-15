@@ -55,6 +55,7 @@ public static class ConfigurationBuilderExtensions
     /// </summary>
     /// <param name="builder">主机构建器。</param>
     /// <param name="jsonConfigDirName">json额外配置目录。</param>
+    /// <remarks>目录扫描的 JSON 在默认提供器之后注册，必须在末尾补回环境变量提供器，保持 .NET 约定的“环境变量优先于 JSON 文件”覆盖顺序，部署才能用环境变量临时覆盖扫描目录中的配置。</remarks>
     public static IHostBuilder AddJsonConfig(this IHostBuilder builder, string jsonConfigDirName = "ConfigurationScanDirectories")
     {
         builder.ConfigureAppConfiguration((context, configBuilder) =>
@@ -75,6 +76,8 @@ public static class ConfigurationBuilderExtensions
             {
                 configBuilder.AddJsonDirectories(App.HostingEnvironment.EnvironmentName, dirs);
             }
+
+            configBuilder.AddEnvironmentVariables();
         });
         return builder;
     }

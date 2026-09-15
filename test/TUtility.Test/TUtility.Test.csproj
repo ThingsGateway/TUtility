@@ -18,10 +18,12 @@
 		</PackageReference>
 		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.0" />
 		<PackageReference Include="xunit.v3" Version="4.0.1" />
+		<PackageReference Include="Microsoft.Extensions.Hosting" Version="$(NET10Version)" />
 	</ItemGroup>
 
 	<ItemGroup>
 	  <ProjectReference Include="..\..\src\TUtility\TUtility.csproj" />
+	  <ProjectReference Include="..\..\src\TUtility.App\TUtility.App.csproj" />
 	</ItemGroup>
 	<PropertyGroup>
 

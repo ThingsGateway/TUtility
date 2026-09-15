@@ -17,6 +17,7 @@
 		<PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="$(NET10Version)" />
 		<PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="$(NET10Version)" />
 		<PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="$(NET10Version)" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="$(NET10Version)" />
 		<PackageReference Include="System.Text.Json" Version="$(NET10Version)" />
 		<PackageReference Include="System.IO.Pipelines" Version="$(NET10Version)" />
 	</ItemGroup>
