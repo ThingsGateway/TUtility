@@ -128,11 +128,11 @@ public class UriValidationAttributeTests
     public void IsValid_OptionalSchemeAndPort_ShouldReturnSuccess(string prefix)
     {
         foreach (var host in new[] { "example.com", "gateway-1.example.com", "localhost", "gateway-1", "例子.测试", "xn--fsqu00a.xn--0zwm56d", "example.com.", "127.0.0.1", "[::]", "[2001:db8::1]", "[::ffff:192.0.2.1]" })
-        foreach (var port in new[] { "", ":1", ":502", ":65535" })
-        {
-            var endpoint = $"{prefix}{host}{port}";
-            Assert.Null(_attribute.GetValidationResult(endpoint, new ValidationContext(new object())));
-        }
+            foreach (var port in new[] { "", ":1", ":502", ":65535" })
+            {
+                var endpoint = $"{prefix}{host}{port}";
+                Assert.Null(_attribute.GetValidationResult(endpoint, new ValidationContext(new object())));
+            }
     }
 
     /// <summary>

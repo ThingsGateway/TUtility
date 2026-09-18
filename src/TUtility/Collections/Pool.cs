@@ -128,7 +128,8 @@ public abstract class Pool<T> : IPool<T> where T : class
             var oldItem = Interlocked.Exchange(ref items[i].Value, null);
             if (oldItem != null) count++;
         }
-        Interlocked.Exchange(ref _items, null);
+
+        // 保留槽位数组，使并发 Get 和 Return 始终使用已经初始化的稳定存储。
 
         return count;
     }

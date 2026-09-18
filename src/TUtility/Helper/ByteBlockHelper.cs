@@ -389,34 +389,6 @@ public static class ByteBlockHelper
     }
 
     /// <summary>
-    /// 将只读字节序列转换为字节数组（使用数组池）。
-    /// </summary>
-    /// <param name="byteBlock">字节序列。</param>
-    /// <returns>字节数组。</returns>
-    public static Memory<byte> ToArrayPool(in this ReadOnlySequence<byte> byteBlock)
-    {
-        var length = (int)byteBlock.Length;
-        var bytes = arrayPool.Rent(length);
-        byteBlock.Slice(0, length).CopyTo(bytes);
-        return bytes.AsMemory().Slice(0, (int)length);
-    }
-    private static ArrayPool<byte> arrayPool = ArrayPool<byte>.Shared;
-
-    /// <summary>
-    /// 将字节块转换为字节数组（使用数组池）。
-    /// </summary>
-    /// <typeparam name="TByteBlock">字节块类型。</typeparam>
-    /// <param name="byteBlock">字节块。</param>
-    /// <param name="length">长度。</param>
-    /// <returns>字节数组。</returns>
-    public static Memory<byte> ToArrayTakePool<TByteBlock>(this TByteBlock byteBlock, long length) where TByteBlock : IBytesReader
-    {
-        var len = (int)length;
-        var bytes = arrayPool.Rent(len);
-        byteBlock.Sequence.Slice(0, length).CopyTo(bytes);
-        return bytes.AsMemory().Slice(0, len);
-    }
-    /// <summary>
     /// 将字节块写入字节序列。
     /// </summary>
     /// <typeparam name="TByteBlock">字节块类型。</typeparam>
