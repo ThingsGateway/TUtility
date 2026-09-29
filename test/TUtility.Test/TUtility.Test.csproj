@@ -7,7 +7,7 @@
 		<Nullable>enable</Nullable>
 		<EnableAOT>false</EnableAOT>
 		<SignAssembly>True</SignAssembly>
-		<AssemblyOriginatorKeyFile>..\..\ThingsGateway.snk</AssemblyOriginatorKeyFile>
+		<AssemblyOriginatorKeyFile>..\..\TGateway.snk</AssemblyOriginatorKeyFile>
 		<DisablePerfAnalyzer>true</DisablePerfAnalyzer>
 		<!-- 解决方案使用 VSTest 统一调度 xUnit v2/v3，禁止 MTP 在 .NET 10 下接管测试目标。 -->
 		<IsTestingPlatformApplication>false</IsTestingPlatformApplication>

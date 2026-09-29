@@ -10,7 +10,7 @@
 [![NuGet](https://img.shields.io/nuget/v/TUtility.svg)](https://www.nuget.org/packages/TUtility)
 [![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%2010.0-blue.svg)](https://dotnet.microsoft.com/)
 
-ThingsGateway 生态的通用基础设施、应用启动约定和编译期工具。
+TGateway 生态的通用基础设施、应用启动约定和编译期工具。
 
 </div>
 
@@ -97,7 +97,7 @@ Release 构建会生成 NuGet 包并输出到上级 `nupkgs` 目录。
 ## 相关资源
 
 - 官方文档：https://runtime.thingsgateway.cn/
-- Gitee：https://gitee.com/diego2098/ThingsGateway
+- Gitee：https://gitee.com/ThingsGateway/ThingsGateway
 - GitHub：https://github.com/kimdiego2098/ThingsGateway
 - QQ 群：605534569
 
