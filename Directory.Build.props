@@ -26,13 +26,13 @@
 
 		</NoWarn>
 		<TouchSocketVersion>4.3.10</TouchSocketVersion>
-		<TUtilityVersion>2.0.78</TUtilityVersion>
-		<TUtilityAnalyzerVersion>2.0.20</TUtilityAnalyzerVersion>
+		<TUtilityVersion>2.0.79</TUtilityVersion>
+		<TUtilityAnalyzerVersion>2.0.21</TUtilityAnalyzerVersion>
 		<LangVersion>preview</LangVersion>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
-		<NET10Version>10.0.12</NET10Version>
-		<NET8Version>8.0.31</NET8Version>
+		<NET10Version>10.0.13</NET10Version>
+		<NET8Version>8.0.32</NET8Version>
 		<SatelliteResourceLanguages>zh-Hans;en-US</SatelliteResourceLanguages>
 
 	</PropertyGroup>
