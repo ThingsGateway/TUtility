@@ -14,35 +14,50 @@ namespace TUtility
     /// </summary>
     public static class YitIdHelper
     {
-        private static DefaultIdGenerator _IdGenInstance = null;
+        /// <summary>串行化显式配置和默认初始化，避免首次并发取号时发布多个序列状态。</summary>
+        private static readonly object InitializationLock = new();
+
+        /// <summary>全进程共享的生成器，通过易失读写发布完整初始化后的状态。</summary>
+        private static DefaultIdGenerator? _IdGenInstance;
 
         /// <summary>
         /// 获取 ID 生成器实例。
         /// </summary>
-        public static DefaultIdGenerator IdGenInstance => _IdGenInstance;
+        public static DefaultIdGenerator IdGenInstance => Volatile.Read(ref _IdGenInstance)!;
 
         /// <summary>
-        /// 设置参数，建议程序初始化时执行一次
+        /// 在应用启动阶段设置生成器参数，与默认初始化共用发布锁。
         /// </summary>
-        /// <param name="options"></param>
+        /// <param name="options">当前进程的取号配置。</param>
         public static void SetIdGenerator(IdGeneratorOptions options)
         {
-            _IdGenInstance = new DefaultIdGenerator(options);
+            lock (InitializationLock)
+            {
+                Volatile.Write(ref _IdGenInstance, new DefaultIdGenerator(options));
+            }
         }
 
         /// <summary>
-        /// 生成新的Id
-        /// 调用本方法前，请确保调用了 SetIdGenerator 方法做初始化。
+        /// 从同一生成器取得唯一标识，未显式配置时仅初始化一次默认实例。
         /// </summary>
-        /// <returns></returns>
+        /// <returns>当前生成器产生的标识。</returns>
         public static long NextId()
         {
-            if (_IdGenInstance == null)
+            var generator = Volatile.Read(ref _IdGenInstance);
+            if (generator is null)
             {
-                SetIdGenerator(new IdGeneratorOptions(1));
+                lock (InitializationLock)
+                {
+                    generator = _IdGenInstance;
+                    if (generator is null)
+                    {
+                        generator = new DefaultIdGenerator(new IdGeneratorOptions(1));
+                        Volatile.Write(ref _IdGenInstance, generator);
+                    }
+                }
             }
 
-            return _IdGenInstance.NewLong();
+            return generator.NewLong();
         }
 
     }
