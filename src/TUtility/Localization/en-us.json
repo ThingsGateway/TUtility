@@ -8,7 +8,7 @@
   "DataTypeEnum": {
     "Object": { "description": "Object" },
     "String": { "description": "String" },
-    "Boolean": { "description": "Bool" },
+    "Boolean": { "description": "Boolean" },
     "Byte": { "description": "Byte" },
     "Int16": { "description": "Int16" },
     "UInt16": { "description": "UInt16" },
