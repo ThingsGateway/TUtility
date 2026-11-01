@@ -1,0 +1,36 @@
+using Microsoft.Extensions.Configuration;
+
+using TouchSocket.Core;
+
+using TUtility;
+using TUtility.Log;
+
+namespace Microsoft.Extensions.DependencyInjection;
+
+/// <summary>为独立宿主注册具有文件大小与数量上限的文本日志。</summary>
+public static class TextFileLogServiceCollectionExtensions
+{
+    /// <summary>读取唯一日志配置并共享文件实例，宿主释放容器时等待日志落盘。</summary>
+    public static IServiceCollection AddTextFileLog(this IServiceCollection services, IConfiguration configuration)
+    {
+        var options = configuration.GetSection("LoggerOptions").Get<LoggerOptions>() ?? new LoggerOptions();
+        if (options.LogFileMaxMegabytes <= 0 || options.LogFileBackups <= 0)
+            throw new ArgumentException("LoggerOptions requires positive LogFileMaxMegabytes and LogFileBackups.", nameof(configuration));
+        if (string.IsNullOrWhiteSpace(options.LogPath) || string.IsNullOrWhiteSpace(options.LogFileFormat))
+            throw new ArgumentException("LoggerOptions requires LogPath and LogFileFormat.", nameof(configuration));
+
+        var directory = Path.GetFullPath(options.LogPath, AppContext.BaseDirectory);
+        services.AddSingleton(_ =>
+        {
+            var log = TextFileLog.Create(directory, options.LogFileFormat);
+            log.MaxMegabytes = options.LogFileMaxMegabytes;
+            log.Backups = options.LogFileBackups;
+            log.MaxEntryBytes = 96 * 1024;
+            log.LogLevel = options.LogLevel;
+            log.DateTimeFormat = "O";
+            return log;
+        });
+        services.AddSingleton<ILog>(provider => provider.GetRequiredService<TextFileLog>());
+        return services;
+    }
+}

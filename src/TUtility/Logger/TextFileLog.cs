@@ -23,6 +23,9 @@ public class TextFileLog : Logger
     /// <summary>日志文件备份。超过备份数后，最旧的文件将被删除，默认10，0表示不限制个数</summary>
     public Int32 Backups { get; set; } = 10;
 
+    /// <summary>单条记录的 UTF-8 字节上限，正数启用截断，0 不限制单条长度。</summary>
+    public int MaxEntryBytes { get; set; }
+
     /// <summary>
     /// 缓存字典的键。每个目录的日志实例应该只有一个
     /// </summary>
@@ -47,13 +50,13 @@ public class TextFileLog : Logger
     {
         LogPath = path;
         _isFile = isfile;
-        _ext = Path.GetExtension(FileFormat);
 
         var set = LoggerOptions.Current;
         if (!fileFormat.IsNullOrEmpty())
             FileFormat = fileFormat;
         else
             FileFormat = set.LogFileFormat;
+        _ext = Path.GetExtension(FileFormat);
 
         MaxMegabytes = set.LogFileMaxMegabytes;
         Backups = set.LogFileBackups;
@@ -104,6 +107,7 @@ public class TextFileLog : Logger
         await _Timer.DisposeAsync().ConfigureAwait(false);
         await _WriteTimer.DisposeAsync().ConfigureAwait(false);
         WriteAndClose(DateTime.MinValue);
+        DoWriteAndClose(null);
         cache.TryRemove(CacheKey, out _);
         await base.SafetyDisposeAsync(disposing).ConfigureAwait(false);
     }
@@ -141,7 +145,7 @@ public class TextFileLog : Logger
 
     /// <summary>获取日志文件路径</summary>
     /// <returns></returns>
-    internal string? GetLogFile()
+    internal string? GetLogFile(int appendBytes = 0)
     {
         // 单日志文件
         if (_isFile) return LogPath;
@@ -164,7 +168,7 @@ public class TextFileLog : Logger
         {
             try
             {
-                if (File.Exists(_cachedLogFile) && new FileInfo(_cachedLogFile).Length < maxBytes)
+                if (File.Exists(_cachedLogFile) && new FileInfo(_cachedLogFile).Length + appendBytes < maxBytes)
                     return _cachedLogFile;
             }
             catch
@@ -201,7 +205,7 @@ public class TextFileLog : Logger
             try
             {
                 latestLen = new FileInfo(latestFile).Length;
-                if (latestLen < maxBytes)
+                if (latestLen + appendBytes < maxBytes)
                 {
                     _cachedLogFile = latestFile;
                     return latestFile;
@@ -248,17 +252,16 @@ public class TextFileLog : Logger
     private readonly TimerX _WriteTimer;
     private readonly UltraMpscQueue<String> _Logs = new();
     private volatile Int32 _logCount;
-    private Int32 _writing;
+    /// <summary>写入、轮转与关闭共享同一临界区，避免定时器关闭正在使用的文件。</summary>
+    private readonly object _writeSyncRoot = new();
     private DateTime _NextClose;
 
     /// <summary>写文件</summary>
     private void WriteFile()
     {
-        try
+        lock (_writeSyncRoot)
         {
             if (_Logs.IsEmpty) return;
-
-            if (Interlocked.CompareExchange(ref _writing, 1, 0) != 0) return;
 
             var writer = LogWriter;
 
@@ -281,6 +284,8 @@ public class TextFileLog : Logger
             // 初始化日志读写器
             writer ??= InitLog(logFile);
             if (writer == null) return;
+            var writtenBytes = writer.BaseStream.Length;
+            var maxBytes = MaxMegabytes * 1024L * 1024L;
             try
             {
                 // 依次把队列日志写入文件
@@ -295,10 +300,25 @@ public class TextFileLog : Logger
 
                     Interlocked.Decrement(ref _logCount);
 
+                    var entryBytes = Encoding.UTF8.GetByteCount(str) + Encoding.UTF8.GetByteCount(Environment.NewLine);
+                    if (!_isFile && MaxMegabytes > 0 && writtenBytes > 0 && writtenBytes + entryBytes > maxBytes)
+                    {
+                        writer.Flush();
+                        writer.SafeDispose();
+                        LogWriter = null;
+                        var nextFile = GetLogFile(entryBytes);
+                        if (string.IsNullOrEmpty(nextFile)) return;
+                        CurrentLogFile = nextFile;
+                        writer = InitLog(nextFile);
+                        if (writer == null) return;
+                        writtenBytes = writer.BaseStream.Length;
+                    }
+
                     // 写日志。TextWriter.WriteLine内需要拷贝，浪费资源
                     //writer.WriteLine(str);
                     writer.Write(str);
                     writer.WriteLine();
+                    writtenBytes += entryBytes;
                 }
 
                 // 写完一批后，刷一次磁盘
@@ -312,56 +332,51 @@ public class TextFileLog : Logger
             _NextClose = now.AddSeconds(5);
 
         }
-        finally
-        {
-            _writing = 0;
-        }
     }
     private void DoWrite(Object? state) => WriteFile();
 
     /// <summary>关闭文件</summary>
     private void DoWriteAndClose(Object? state)
     {
-        // 同步写日志
-        WriteAndClose(_NextClose);
-
-        // 检查文件是否超过上限
-        if (!_isFile && Backups > 0)
+        lock (_writeSyncRoot)
         {
-            // 判断日志目录是否已存在
-            DirectoryInfo? di = new DirectoryInfo(LogPath);
-            if (di.Exists)
+            WriteAndClose(_NextClose);
+            if (!_isFile && Backups > 0)
             {
-                // 删除 *.del
-                try
+                DirectoryInfo? di = new DirectoryInfo(LogPath);
+                if (di.Exists)
                 {
-                    foreach (var item in di.EnumerateFiles("*.del"))
-                    {
-                        item.Delete();
-                    }
-                }
-                catch { }
-
-                var ext = Path.GetExtension(FileFormat);
-                var fis = di.EnumerateFiles($"*{ext}")
-                           .OrderByDescending(e => e.LastWriteTimeUtc)
-                           .Skip(Backups);
-
-                foreach (var item in fis)
-                {
-                    WriteLog(TouchSocket.Core.LogLevel.Info, null, string.Format($"The log file has reached the maximum limit of {0}, delete {1}, size {2: n0} Byte", Backups, item.Name, item.Length), null);
                     try
                     {
-                        item.Delete();
+                        foreach (var item in di.EnumerateFiles("*.del"))
+                        {
+                            item.Delete();
+                        }
                     }
-                    catch
+                    catch { }
+
+                    var ext = Path.GetExtension(FileFormat);
+                    var fis = di.EnumerateFiles($"*{ext}")
+                               .OrderByDescending(e => string.Equals(e.FullName, CurrentLogFile, StringComparison.OrdinalIgnoreCase))
+                               .ThenByDescending(e => e.LastWriteTimeUtc)
+                               .Skip(Backups);
+
+                    foreach (var item in fis)
                     {
+                        WriteLog(TouchSocket.Core.LogLevel.Info, null, string.Format("The log file has reached the maximum limit of {0}, delete {1}, size {2:N0} Byte", Backups, item.Name, item.Length), null);
                         try
                         {
-                            item.MoveTo(item.FullName + ".del");
+                            item.Delete();
                         }
                         catch
                         {
+                            try
+                            {
+                                item.MoveTo(item.FullName + ".del");
+                            }
+                            catch
+                            {
+                            }
                         }
                     }
                 }
@@ -372,23 +387,15 @@ public class TextFileLog : Logger
     /// <summary>写入队列日志并关闭文件</summary>
     protected virtual void WriteAndClose(DateTime closeTime)
     {
-        try
+        lock (_writeSyncRoot)
         {
-
-            // 处理残余
-            var writer = LogWriter;
             WriteFile();
-
-            // 连续5秒没日志，就关闭
+            var writer = LogWriter;
             if (writer != null && closeTime < TimerX.Now)
             {
                 writer.SafeDispose();
                 LogWriter = null;
             }
-        }
-        finally
-        {
-            _writing = 0;
         }
     }
     #endregion
@@ -412,7 +419,7 @@ public class TextFileLog : Logger
         stringBuilder.Append('\t');
         stringBuilder.Append(logLevel.ToString());
         stringBuilder.Append('\t');
-        stringBuilder.Append(source.ObjectToString());
+        stringBuilder.Append(EscapeTsvValue(source.ObjectToString()));
         stringBuilder.Append('\t');
         stringBuilder.Append(EscapeTsvValue(message));
 
@@ -423,8 +430,32 @@ public class TextFileLog : Logger
         }
 
         // 推入队列
-        Enqueue(stringBuilder.ToString());
+        var data = stringBuilder.ToString();
+        if (MaxEntryBytes > 0)
+        {
+            var maxEntryBytes = MaxMegabytes > 0 ? (int)Math.Min(MaxEntryBytes, MaxMegabytes * 1024L * 1024L - 2) : MaxEntryBytes;
+            data = LimitEntry(data, Math.Max(64, maxEntryBytes));
+        }
+        Enqueue(data);
 
+    }
+
+    /// <summary>按 UTF-8 字节限制单条记录，保留完整字符并标记截断，避免大消息突破文件与倒序读取边界。</summary>
+    private static string LimitEntry(string value, int maxBytes)
+    {
+        if (Encoding.UTF8.GetByteCount(value) <= maxBytes) return value;
+        const string suffix = "...[truncated]";
+        var availableBytes = maxBytes - suffix.Length;
+        var lower = 0;
+        var upper = Math.Min(value.Length, availableBytes);
+        while (lower < upper)
+        {
+            var middle = lower + (upper - lower + 1) / 2;
+            if (Encoding.UTF8.GetByteCount(value.AsSpan(0, middle)) <= availableBytes) lower = middle;
+            else upper = middle - 1;
+        }
+        if (lower > 0 && char.IsHighSurrogate(value[lower - 1])) lower--;
+        return string.Concat(value.AsSpan(0, lower), suffix);
     }
     private static string EscapeTsvValue(string? value)
     {
