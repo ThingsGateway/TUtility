@@ -7,10 +7,10 @@ using TUtility.Log;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
-/// <summary>为独立宿主注册具有文件大小与数量上限的文本日志。</summary>
+/// <summary>为独立宿主组合有界文件日志与 Microsoft 系统日志输出。</summary>
 public static class TextFileLogServiceCollectionExtensions
 {
-    /// <summary>读取唯一日志配置并共享文件实例，宿主释放容器时等待日志落盘。</summary>
+    /// <summary>业务日志同时分发到共享文件和宿主日志管道，文件与系统输出分别控制等级。</summary>
     public static IServiceCollection AddTextFileLog(this IServiceCollection services, IConfiguration configuration)
     {
         var options = configuration.GetSection("LoggerOptions").Get<LoggerOptions>() ?? new LoggerOptions();
@@ -30,7 +30,12 @@ public static class TextFileLogServiceCollectionExtensions
             log.DateTimeFormat = "O";
             return log;
         });
-        services.AddSingleton<ILog>(provider => provider.GetRequiredService<TextFileLog>());
+        services.AddLogging();
+        services.AddSingleton<MicrosoftLog>();
+        services.AddSingleton<ILog>(provider => new LoggerGroup(
+            provider.GetRequiredService<TextFileLog>(),
+            provider.GetRequiredService<MicrosoftLog>())
+        { LogLevel = TouchSocket.Core.LogLevel.Trace });
         return services;
     }
 }
