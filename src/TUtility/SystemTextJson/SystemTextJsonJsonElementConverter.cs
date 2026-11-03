@@ -81,29 +81,9 @@ public class SystemTextJsonJsonElementConverter : JsonConverter<JsonElement>
         }
     }
 
+    /// <summary>直接写入已经验证的 JSON 数字，保留 UInt64、高精度小数及大指数，避免经 Double 舍入或溢出。</summary>
     private static void WriteNumber(Utf8JsonWriter writer, JsonElement value)
     {
-        // ⚡ 优先整数（最快 + 精度安全）
-        if (value.TryGetInt32(out var i))
-        {
-            writer.WriteNumberValue(i);
-            return;
-        }
-
-        if (value.TryGetInt64(out var l))
-        {
-            writer.WriteNumberValue(l);
-            return;
-        }
-
-        // ⚠️ 注意：double 有精度问题，只用于普通浮点
-        if (value.TryGetDouble(out var d))
-        {
-            writer.WriteNumberValue(d);
-            return;
-        }
-
-        // 🚀 最终兜底：原始文本（保证绝对精度）
-        writer.WriteRawValue(value.GetRawText());
+        value.WriteTo(writer);
     }
 }
