@@ -67,7 +67,7 @@ public static class TextFileReader
         if (!Directory.Exists(directoryPath))
         {
             result.OperCode = 999;
-            result.ErrorMessage = $"Directory {directoryPath} not exists";
+            result.ErrorMessage = $"Directory {directoryPath} does not exist.";
             return result;
         }
 
@@ -78,7 +78,7 @@ public static class TextFileReader
         if (files == null || files.Length == 0)
         {
             result.OperCode = 999;
-            result.ErrorMessage = "Cannot find files";
+            result.ErrorMessage = "No log files found.";
             return result;
         }
 

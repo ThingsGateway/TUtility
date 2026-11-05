@@ -10,7 +10,7 @@
 /// <para>该定时器不能放入太多任务，否则适得其反！</para>
 /// <para>TimerX必须维持对象，否则Scheduler也没有维持对象时，大家很容易一起被GC回收。</para>
 /// </remarks>
-public class TimerX : ITimerx
+public class TimerX : ITimerx, IThreadPoolWorkItem
 {
     #region 属性
     /// <summary>编号</summary>
@@ -451,6 +451,9 @@ public class TimerX : ITimerx
     #endregion
 
     #region 方法
+    /// <summary>直接复用定时器作为线程池工作项，回调及其异步同步前缀均在线程池执行。</summary>
+    void IThreadPoolWorkItem.Execute() => TimerScheduler.ExecuteQueued(this);
+
     /// <summary>是否已设置下一次时间</summary>
     internal Boolean hasSetNext;
 

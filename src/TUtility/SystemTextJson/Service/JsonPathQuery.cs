@@ -1122,7 +1122,7 @@ public sealed class JsonPathQuery
                     }
                     break;
                 default:
-                    error = "JSONPath 包含不支持的选择器。";
+                    error = "JSONPath contains an unsupported selector.";
                     return false;
             }
         }
@@ -1559,7 +1559,7 @@ public sealed class JsonPathQuery
         /// </summary>
         private readonly FormatException CreateFormatException()
         {
-            return new FormatException($"JSONPath 过滤表达式格式错误，位置：{_position}。");
+            return new FormatException($"Invalid JSONPath filter expression at position {_position}.");
         }
 
         /// <summary>

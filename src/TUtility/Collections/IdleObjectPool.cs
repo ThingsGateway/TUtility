@@ -116,7 +116,7 @@ public abstract class IdleObjectPool<T> : SafetyDestructionDisposableObject, IPo
                 {
                     var msg = $"Application failed, {count:n0} already reached or exceeded maximum {Max:n0}";
                     WriteLog("Acquire Max " + msg);
-                    throw new Exception(Name + " " + msg);
+                    throw new Exception($"{Name} Application failed, {count:n0} already reached or exceeded maximum {Max:n0}");
                 }
 
                 pi = new Item
@@ -339,7 +339,7 @@ public abstract class IdleObjectPool<T> : SafetyDestructionDisposableObject, IPo
 
         if (count > 0)
         {
-            WriteLog($"Release Free={FreeCount} Busy={BusyCount} 清除过期资源 {count:n0} 项。");
+            WriteLog($"Release Free={FreeCount} Busy={BusyCount} Removed {count:n0} expired resources.");
         }
     }
     #endregion

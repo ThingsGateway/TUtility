@@ -32,7 +32,7 @@ internal static class JsonPathParser
         error = null;
         if (expression == null)
         {
-            error = "JSONPath 不能为空。";
+            error = "JSONPath cannot be empty.";
             return false;
         }
 
@@ -47,7 +47,7 @@ internal static class JsonPathParser
                 return true;
             if (path[0] is not ('.' or '['))
             {
-                error = "JSONPath 根符号后必须是点号或括号选择器。";
+                error = "The JSONPath root must be followed by a dot or bracket selector.";
                 return false;
             }
         }
@@ -66,7 +66,7 @@ internal static class JsonPathParser
                 path = path[1..];
                 if (path.IsEmpty || path[0] is '.' or '[')
                 {
-                    error = "JSONPath 点号选择器缺少属性名称。";
+                    error = "The JSONPath dot selector is missing a property name.";
                     return false;
                 }
             }
@@ -77,7 +77,7 @@ internal static class JsonPathParser
                     return false;
                 if (!path.IsEmpty && path[0] is not ('.' or '['))
                 {
-                    error = "JSONPath 括号选择器后存在无效字符。";
+                    error = "Invalid characters follow the JSONPath bracket selector.";
                     return false;
                 }
                 continue;
@@ -109,7 +109,7 @@ internal static class JsonPathParser
         path = path[2..];
         if (path.IsEmpty)
         {
-            error = "JSONPath 递归下降选择器缺少目标。";
+            error = "The JSONPath recursive descent selector is missing a target.";
             return true;
         }
 
@@ -140,7 +140,7 @@ internal static class JsonPathParser
         var name = end < 0 ? path : path[..end];
         if (name.IsEmpty)
         {
-            error = "JSONPath 属性名称不能为空。";
+            error = "JSONPath property name cannot be empty.";
             return false;
         }
 
@@ -183,7 +183,7 @@ internal static class JsonPathParser
         var close = FindMatchingCloseBracket(path);
         if (close < 0)
         {
-            error = "JSONPath 括号选择器未闭合。";
+            error = "The JSONPath bracket selector is not closed.";
             return false;
         }
 
@@ -191,7 +191,7 @@ internal static class JsonPathParser
         path = path[(close + 1)..];
         if (inner.IsEmpty)
         {
-            error = "JSONPath 括号选择器不能为空。";
+            error = "JSONPath bracket selector cannot be empty.";
             return false;
         }
 
@@ -209,7 +209,7 @@ internal static class JsonPathParser
         {
             if (recursive)
             {
-                error = "JSONPath 递归下降后不能直接使用过滤选择器。";
+                error = "A JSONPath filter selector cannot directly follow recursive descent.";
                 return false;
             }
             segments.Add(new JsonPathSegment(
@@ -225,7 +225,7 @@ internal static class JsonPathParser
         {
             if (recursive)
             {
-                error = "JSONPath 递归下降后不能直接使用联合选择器。";
+                error = "A JSONPath union selector cannot directly follow recursive descent.";
                 return false;
             }
 
@@ -295,7 +295,7 @@ internal static class JsonPathParser
             return true;
         }
 
-        error = "无法识别 JSONPath 括号选择器。";
+        error = "Unrecognized JSONPath bracket selector.";
         return false;
     }
 
@@ -317,14 +317,14 @@ internal static class JsonPathParser
             return false;
         if (inner[^1] != inner[0])
         {
-            error = "JSONPath 属性选择器引号未闭合。";
+            error = "The JSONPath property selector has an unclosed quote.";
             return false;
         }
         if (ContainsUnquotedSeparator(inner[1..^1], ','))
             return false;
         if (!TryUnescapeString(inner[1..^1], out var value))
         {
-            error = "JSONPath 属性选择器包含无效转义。";
+            error = "The JSONPath property selector contains an invalid escape.";
             return false;
         }
 
@@ -375,7 +375,7 @@ internal static class JsonPathParser
         {
             if (!TryParseQuotedProperty(part, out var property, out error) || property == null)
             {
-                error ??= "JSONPath 属性联合中的名称必须使用引号。";
+                error ??= "Names in a JSONPath property union must be quoted.";
                 return false;
             }
             properties.Add(property);

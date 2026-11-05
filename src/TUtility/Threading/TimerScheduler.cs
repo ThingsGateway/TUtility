@@ -26,17 +26,6 @@ public class TimerScheduler : IDisposable
         AppContext.SetData("System.Threading.ThreadPool.Blocking.MaxDelayMs", 50);
 #endif
 
-        _processCallback = static state =>
-        {
-            try
-            {
-                Execute(state);
-            }
-            catch (Exception ex)
-            {
-                XTrace.WriteException(ex, "Timer execution error");
-            }
-        };
     }
     internal static void Init()
     {
@@ -273,14 +262,10 @@ public class TimerScheduler : IDisposable
                 foreach (var timer in timersToExecute.AsSpan())
                 {
                     if (_disposing) break;
-                    if (timer.IsAsyncTask)
-                    {
-                        ExecuteAsync(timer);
-                    }
-                    else if (!timer.Async)
-                        Execute(timer);
+                    if (timer.IsAsyncTask || timer.Async)
+                        ThreadPool.UnsafeQueueUserWorkItem(timer, preferLocal: false);
                     else
-                        ThreadPool.UnsafeQueueUserWorkItem(_processCallback, timer);
+                        Execute(timer);
                 }
             }
             catch (ThreadAbortException) { break; }
@@ -293,7 +278,6 @@ public class TimerScheduler : IDisposable
         }
 
     }
-    private static readonly WaitCallback _processCallback;
     /// <summary>检查定时器是否到期</summary>
     /// <param name="timer"></param>
     /// <param name="now"></param>
@@ -362,18 +346,23 @@ public class TimerScheduler : IDisposable
             scheduler.OnExecuted(timer, (Int32)ms);
         }
     }
-    /// <summary>处理每一个异步定时器</summary>
-    /// <param name="timer"></param>
-    private static void ExecuteAsync(TimerX timer)
+    /// <summary>在线程池工作项入口分派同步和异步回调，异常由调度器记录并完成周期收尾。</summary>
+    internal static void ExecuteQueued(TimerX timer)
     {
-        // 投递到线程池执行，防止用户 delegate 中第一个 await 之前的同步代码阻塞 Process 调度线程。
-        // 相比原来的 Task.Factory.StartNew + async lambda：
-        // - 消除 Task<TTask> 双层包装和 AsyncStateMachineBox 分配
-        // - ExecuteAsyncCore 返回 FireAndForget，StateMachineBox 池化回收，无 PooledState 泄漏
-        // 代价：每次投递分配一个 QueueUserWorkItemCallbackDefaultContext<Object>（~40B，远小于原来的 ~184B）
-        ThreadPool.UnsafeQueueUserWorkItem(static state => _ = ExecuteAsyncCore((TimerX)state!), timer);
+        try
+        {
+            if (timer.IsAsyncTask)
+                _ = ExecuteAsyncCore(timer);
+            else
+                Execute(timer);
+        }
+        catch (Exception ex)
+        {
+            XTrace.WriteException(ex, "Timer execution error");
+        }
     }
 
+    /// <summary>消费回调的完成、失败和取消结果，并在异步执行结束后恢复下一次调度。</summary>
     private static async FireAndForget ExecuteAsyncCore(TimerX timer)
     {
         var scheduler = timer.Scheduler;
@@ -395,15 +384,11 @@ public class TimerScheduler : IDisposable
 
             if (timer.IsValueTask)
             {
-                var task = timer.ValueTaskDelegate!(timer.State);
-                if (!task.IsCompleted)
-                    await task.ConfigureAwait(false);
+                await timer.ValueTaskDelegate!(timer.State).ConfigureAwait(false);
             }
             else
             {
-                var task = timer.TaskDelegate!(timer.State);
-                if (!task.IsCompleted)
-                    await task.ConfigureAwait(false);
+                await timer.TaskDelegate!(timer.State).ConfigureAwait(false);
             }
         }
         catch (ThreadAbortException) { throw; }

@@ -166,7 +166,7 @@ public class JwtBuilder
     /// <returns></returns>
     public Boolean TryDecode(String token, [NotNullWhen(false)] out String? message)
     {
-        message = "JWT格式不正确";
+        message = "Invalid JWT format";
 
         if (!TryParseToken(token, out var ts, out var header, out var body)) return false;
 
@@ -178,7 +178,7 @@ public class JwtBuilder
 
         if (Secret.IsNullOrEmpty())
         {
-            message = "未设置密钥";
+            message = "Secret key is not configured";
             return false;
         }
 
@@ -219,12 +219,12 @@ public class JwtBuilder
         var now = Runtime.UtcNow.ToLocalTime().DateTime;
         if (expire.Year > 2000 && expire < now)
         {
-            message = "令牌已过期";
+            message = "Token has expired";
             return false;
         }
         if (notBefore.Year > 2000 && now < notBefore)
         {
-            message = "令牌未生效";
+            message = "Token is not yet valid";
             return false;
         }
 

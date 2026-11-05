@@ -15,7 +15,7 @@ public sealed class ConsoleAction
     {
         this.HelpOrder = helpOrder;
 
-        this.Add(helpOrder, "帮助信息", this.ShowAll);
+        this.Add(helpOrder, "Help", this.ShowAll);
     }
 
     /// <summary>
@@ -79,7 +79,7 @@ public sealed class ConsoleAction
             }
             catch (Exception ex)
             {
-                WriteError($"执行命令时发生错误: {ex}");
+                WriteError($"Command execution failed: {ex}");
                 OnException?.Invoke(ex);
             }
             return true;
@@ -97,7 +97,7 @@ public sealed class ConsoleAction
     {
         while (true)
         {
-            WritePrompt("请输入命令: ");
+            WritePrompt("Enter a command: ");
             var str = Console.ReadLine();
             if (string.IsNullOrWhiteSpace(str))
             {
@@ -106,7 +106,7 @@ public sealed class ConsoleAction
 
             if (!await this.RunAsync(str).ConfigureAwait(true))
             {
-                WriteWarning($"没有找到命令 '{str}'，输入 '{this.HelpOrder.Split('|')[0]}' 查看帮助信息。");
+                WriteWarning($"Command '{str}' not found. Enter '{this.HelpOrder.Split('|')[0]}' for help.");
             }
         }
     }
@@ -116,7 +116,7 @@ public sealed class ConsoleAction
     /// </summary>
     public void ShowAll()
     {
-        WriteTitle("\n可用命令列表:");
+        WriteTitle("\nAvailable commands:");
         WriteLine();
 
         var maxOrderLength = this.m_actions.Values.Max(a => a.FullOrder.Length);
