@@ -536,7 +536,7 @@ public partial class MachineInfo
     {
 #if NET6_0_OR_GREATER
         var info = GC.GetGCMemoryInfo();
-        var proc = Process.GetCurrentProcess();
+        using var proc = Process.GetCurrentProcess();
 
         var currentCpuTime = proc.TotalProcessorTime;
         var currentTime = Runtime.TickCount64;
