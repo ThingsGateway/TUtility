@@ -17,6 +17,7 @@ public enum PowerLineStatus
 
 /// <summary>充电状态信息</summary>
 [Flags]
+[JsonConverter(typeof(JsonStringEnumConverter<BatteryChargeStatus>))]
 public enum BatteryChargeStatus
 {
     /// <summary>指示电池能量级别较高</summary>
@@ -36,6 +37,7 @@ public enum BatteryChargeStatus
 /// <summary>电源状态</summary>
 public partial class PowerStatus
 {
+    /// <summary>每次读取由系统调用填充，不缓存过期的电源状态。</summary>
     private SYSTEM_POWER_STATUS systemPowerStatus;
 
     /// <summary>当前的系统电源状态</summary>
@@ -68,14 +70,12 @@ public partial class PowerStatus
         }
     }
 
-    /// <summary>电池剩余电量的近似量</summary>
+    /// <summary>电池剩余比例；查询失败或系统报告未知时返回负一。</summary>
     public Single BatteryLifePercent
     {
         get
         {
-            UpdateSystemPowerStatus();
-            var num = systemPowerStatus.BatteryLifePercent / 100f;
-            return num > 1f ? 1f : num;
+            return UpdateSystemPowerStatus() && systemPowerStatus.BatteryLifePercent <= 100 ? systemPowerStatus.BatteryLifePercent / 100f : -1;
         }
     }
 
@@ -89,18 +89,12 @@ public partial class PowerStatus
         }
     }
 
-    private void UpdateSystemPowerStatus() => GetSystemPowerStatus(ref systemPowerStatus);
-#if NETFRAMEWORK || NETSTANDARD || NET6_0
-    [DllImport("kernel32.dll", CharSet = CharSet.Auto, ExactSpelling = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    static extern Boolean GetSystemPowerStatus([In][Out] ref SYSTEM_POWER_STATUS systemPowerStatus);
-#else
+    /// <summary>返回系统查询是否成功，避免把默认结构或未知哨兵当作满电。</summary>
+    private bool UpdateSystemPowerStatus() => GetSystemPowerStatus(ref systemPowerStatus);
     [LibraryImport("kernel32.dll", SetLastError = false, EntryPoint = "GetSystemPowerStatus")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetSystemPowerStatus(ref SYSTEM_POWER_STATUS systemPowerStatus);
-#endif
 
     struct SYSTEM_POWER_STATUS
     {

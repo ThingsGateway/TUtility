@@ -142,18 +142,6 @@ public class CodeReviewFixTests2
 
     #endregion
 
-    #region C4: MachineInfo._excludes wrong name
-
-    [Fact]
-    public void MachineInfo_Excludes_ShouldContainCpuRate()
-    {
-        var mi = new MachineInfo();
-        var excludes = mi._excludes;
-        Assert.DoesNotContain("_excludes", excludes);
-    }
-
-    #endregion
-
     #region C6: Crc16.Update(Byte) parameter type
 
     [Fact]

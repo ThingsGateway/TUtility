@@ -50,7 +50,126 @@ public class ExpiringDictionaryTests : IDisposable
         Assert.Equal(default, value);
     }
 
+    /// <summary>可空值也属于有效缓存命中，读取和工厂入口不能把空值当成缺测而重复计算。</summary>
+    [Fact]
+    public void TryGetValue_NullableValue_ShouldRemainACacheHit()
+    {
+        using var dict = new ExpiringDictionary<string, string?>();
+        dict.Set("key", null);
+        Assert.True(dict.TryGetValue("key", out var value));
+        Assert.Null(value);
+        var factoryCalled = false;
+        Assert.Null(dict.GetOrAdd("key", () => { factoryCalled = true; return "replacement"; }));
+        Assert.False(factoryCalled);
+    }
+
     #endregion
+
+    /// <summary>清空时命中值和空值缓存一并失效，后续查询仍可使用原键比较器重新填充。</summary>
+    [Fact]
+    public void Clear_ShouldInvalidateValuesAndCachedMissesWithoutDisablingReuse()
+    {
+        using var dict = new ExpiringDictionary<string, string?>(comparer: StringComparer.OrdinalIgnoreCase);
+        Assert.Equal("cached", dict.GetOrAdd("hit", static _ => "cached"));
+        Assert.Null(dict.GetOrAdd("miss", static _ => (string?)null));
+
+        dict.Clear();
+
+        Assert.False(dict.TryGetValue("HIT", out _));
+        Assert.False(dict.TryGetValue("MISS", out _));
+        Assert.Equal("reloaded", dict.GetOrAdd("HIT", static _ => "reloaded"));
+        Assert.Equal("found", dict.GetOrAdd("MISS", static _ => "found"));
+        Assert.Equal("reloaded", dict.GetOrAdd("hit", static _ => "unexpected"));
+        Assert.Equal("found", dict.GetOrAdd("miss", static _ => "unexpected"));
+    }
+
+    /// <summary>清空按配置释放已移除的值且不会重复释放，字典继续使用后仍能正常退场。</summary>
+    [Fact]
+    public void Clear_ShouldDisposeRemovedValuesOnceAndAllowFurtherUse()
+    {
+        var disposed = 0;
+        using var dict = new ExpiringDictionary<string, DisposableTest>(tryDispose: true);
+        dict.TryAdd("key", new DisposableTest(() => disposed++));
+
+        dict.Clear();
+        dict.Clear();
+        Assert.Equal(1, disposed);
+
+        dict.TryAdd("key", new DisposableTest(() => disposed++));
+        Assert.True(dict.ContainsKey("key"));
+        dict.Dispose();
+        Assert.Equal(2, disposed);
+    }
+
+    /// <summary>替换有效项会重新计时，普通读取不会延长替换后条目的有效期。</summary>
+    [Fact]
+    public async Task Set_ShouldReplaceLiveValueAndRestartAbsoluteExpiration()
+    {
+        using var dict = new ExpiringDictionary<string, int>(expire: 2);
+        dict.Set("key", 1);
+        await Task.Delay(1100, TestContext.Current.CancellationToken);
+        dict.Set("key", 2);
+        await Task.Delay(1100, TestContext.Current.CancellationToken);
+        Assert.True(dict.TryGetValue("key", out var value));
+        Assert.Equal(2, value);
+        await Task.Delay(1100, TestContext.Current.CancellationToken);
+        Assert.False(dict.TryGetValue("key", out _));
+    }
+
+    /// <summary>重复写入同一实例不触发释放，替换与缓存退场分别释放各自拥有的值一次。</summary>
+    [Fact]
+    public void Set_ShouldDisposeReplacedValuesWithoutDisposingRetainedInstance()
+    {
+        var firstDisposed = 0;
+        var secondDisposed = 0;
+        using var dict = new ExpiringDictionary<string, DisposableTest>(tryDispose: true);
+        var first = new DisposableTest(() => firstDisposed++);
+        var second = new DisposableTest(() => secondDisposed++);
+        dict.Set("key", first);
+        dict.Set("key", first);
+        Assert.Equal(0, firstDisposed);
+        dict.Set("key", second);
+        Assert.Equal(1, firstDisposed);
+        Assert.Equal(0, secondDisposed);
+        dict.Dispose();
+        dict.Dispose();
+        Assert.Equal(1, firstDisposed);
+        Assert.Equal(1, secondDisposed);
+    }
+
+    /// <summary>值类型热更新复用已有缓存项，未启用释放时不能因默认旧值装箱产生逐次分配。</summary>
+    [Fact]
+    public void Set_ShouldAvoidAllocationsWhenUpdatingValueTypes()
+    {
+        using var dict = new ExpiringDictionary<string, int>();
+        for (var index = 0; index < 1000; index++) dict.Set("key", index);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var index = 0; index < 10000; index++) dict.Set("key", index);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.InRange(allocated, 0, 1024);
+        Assert.True(dict.TryGetValue("key", out var value));
+        Assert.Equal(9999, value);
+    }
+
+    /// <summary>替换值的释放允许另一线程重新写入字典，防止用户释放逻辑与字典写入锁互相等待。</summary>
+    [Fact]
+    public async Task Set_WhenDisposingOldValue_ShouldNotHoldGate()
+    {
+        using var dict = new ExpiringDictionary<string, object>(tryDispose: true);
+        Task? writer = null;
+        var completedDuringDispose = false;
+        var previous = new DisposableTest(() =>
+        {
+            writer = Task.Run(() => dict.TryAdd("from-dispose", new object()));
+            completedDuringDispose = writer.Wait(TimeSpan.FromSeconds(2));
+        });
+        dict.Set("key", previous);
+        await Task.Run(() => dict.Set("key", new object()), TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        if (writer != null) await writer.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        Assert.True(completedDuringDispose);
+        Assert.True(dict.ContainsKey("from-dispose"));
+    }
 
     #region ContainsKey
 
@@ -223,6 +342,7 @@ public class ExpiringDictionaryTests : IDisposable
         Assert.True(result);
     }
 
+    /// <summary>过期项按缺测返回默认值，调用方无法通过输出参数继续取得已失效的数据。</summary>
     [Fact]
     public void TryGetValue_ExpiredEntry_ShouldReturnFalse()
     {
@@ -233,6 +353,7 @@ public class ExpiringDictionaryTests : IDisposable
 
         var found = shortDict.TryGetValue("key", out var value);
         Assert.False(found);
+        Assert.Equal(0, value);
     }
 
     [Fact]

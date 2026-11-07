@@ -59,8 +59,10 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
 
     private readonly TimerX _cleanupTimer;
     private readonly object _gate = new();
-    private readonly ConcurrentDictionary<TKey, SyncFactoryState> _syncGetOrAddValues;
-    private readonly ConcurrentDictionary<TKey, AsyncFactoryState> _asyncGetOrAddValues;
+    /// <summary>同步工厂首次缺测时才创建协调表，普通字典读写不承担其初始化开销。</summary>
+    private ConcurrentDictionary<TKey, SyncFactoryState>? _syncGetOrAddValues;
+    /// <summary>异步工厂首次缺测时才创建协调表，同步使用场景不保留异步协调状态。</summary>
+    private ConcurrentDictionary<TKey, AsyncFactoryState>? _asyncGetOrAddValues;
     private int defaultExpire = 3600;
     private bool tryDispose;
     IEqualityComparer<TKey>? comparer;
@@ -76,8 +78,6 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
         this.comparer = comparer;
         _dict = new NonBlockingDictionary<TKey, CacheItem>(comparer);
         this.tryDispose = tryDispose;
-        _syncGetOrAddValues = new ConcurrentDictionary<TKey, SyncFactoryState>(comparer);
-        _asyncGetOrAddValues = new ConcurrentDictionary<TKey, AsyncFactoryState>(comparer);
         _cleanupTimer = new TimerX(TimerClear, null, 60000, 60000) { Async = true };
     }
 
@@ -115,6 +115,23 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
         return result;
     }
 
+    /// <summary>直接写入值并重置有效期，按配置在锁外释放旧值，重复写入同一实例不会释放该实例。</summary>
+    /// <param name="key">缓存键。</param>
+    /// <param name="value">由调用方完成构造的新值。</param>
+    public void Set(TKey key, TValue value)
+    {
+        TValue? oldValueToDispose = default;
+        lock (_gate)
+        {
+            if (_dict.TryGetValue(key, out var item) && item != null)
+                oldValueToDispose = SetItemValue(item, value);
+            else
+                _dict.TryAdd(key, new CacheItem(value, defaultExpire));
+        }
+
+        if (tryDispose) oldValueToDispose.TryDispose();
+    }
+
     /// <summary>
     /// 确定是否包含指定键。
     /// </summary>
@@ -127,20 +144,19 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     }
 
     /// <summary>
-    /// 尝试获取指定键的值。
+    /// 只返回未过期的值，命中不修改条目，未命中时输出默认值。
     /// </summary>
     /// <param name="key">键。</param>
     /// <param name="value">获取到的值。</param>
     /// <returns>如果获取成功且未过期，则为 true；否则为 false。</returns>
-    public bool TryGetValue(TKey key, [NotNullWhen(true)] out TValue? value)
+    public bool TryGetValue(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
-        value = default;
+        value = default!;
 
-        if (!_dict.TryGetValue(key, out var item) || item == null) return false;
+        if (!_dict.TryGetValue(key, out var item) || item == null || item.Expired) return false;
 
-        value = item.Visit();
-
-        return !item.Expired;
+        value = item.Value!;
+        return true;
     }
 
     /// <summary>
@@ -153,16 +169,17 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(func);
 
-        if (TryGetAliveValue(key, out var value)) return value!;
+        if (TryGetValue(key, out var value)) return value!;
 
-        var state = _syncGetOrAddValues.GetOrAdd(key, static _ => new SyncFactoryState());
+        var factories = GetSyncFactories();
+        var state = factories.GetOrAdd(key, static _ => new SyncFactoryState());
         try
         {
             return SetFactoryValue(key, state.GetValue(key, func))!;
         }
         finally
         {
-            _syncGetOrAddValues.TryRemove(new KeyValuePair<TKey, SyncFactoryState>(key, state));
+            factories.TryRemove(new KeyValuePair<TKey, SyncFactoryState>(key, state));
         }
     }
     /// <summary>
@@ -175,16 +192,17 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(func);
 
-        if (TryGetAliveValue(key, out var value)) return value!;
+        if (TryGetValue(key, out var value)) return value!;
 
-        var state = _asyncGetOrAddValues.GetOrAdd(key, static _ => new AsyncFactoryState());
+        var factories = GetAsyncFactories();
+        var state = factories.GetOrAdd(key, static _ => new AsyncFactoryState());
         try
         {
             return SetFactoryValue(key, await state.GetValue(key, func).ConfigureAwait(false))!;
         }
         finally
         {
-            _asyncGetOrAddValues.TryRemove(new KeyValuePair<TKey, AsyncFactoryState>(key, state));
+            factories.TryRemove(new KeyValuePair<TKey, AsyncFactoryState>(key, state));
         }
     }
     /// <summary>
@@ -197,16 +215,17 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(func);
 
-        if (TryGetAliveValue(key, out var value)) return value!;
+        if (TryGetValue(key, out var value)) return value!;
 
-        var state = _syncGetOrAddValues.GetOrAdd(key, static _ => new SyncFactoryState());
+        var factories = GetSyncFactories();
+        var state = factories.GetOrAdd(key, static _ => new SyncFactoryState());
         try
         {
             return SetFactoryValue(key, state.GetValue(func))!;
         }
         finally
         {
-            _syncGetOrAddValues.TryRemove(new KeyValuePair<TKey, SyncFactoryState>(key, state));
+            factories.TryRemove(new KeyValuePair<TKey, SyncFactoryState>(key, state));
         }
     }
 
@@ -220,16 +239,17 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(func);
 
-        if (TryGetAliveValue(key, out var value)) return value!;
+        if (TryGetValue(key, out var value)) return value!;
 
-        var state = _asyncGetOrAddValues.GetOrAdd(key, static _ => new AsyncFactoryState());
+        var factories = GetAsyncFactories();
+        var state = factories.GetOrAdd(key, static _ => new AsyncFactoryState());
         try
         {
             return SetFactoryValue(key, await state.GetValue(func).ConfigureAwait(false))!;
         }
         finally
         {
-            _asyncGetOrAddValues.TryRemove(new KeyValuePair<TKey, AsyncFactoryState>(key, state));
+            factories.TryRemove(new KeyValuePair<TKey, AsyncFactoryState>(key, state));
         }
     }
 
@@ -340,16 +360,6 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
         return tryDispose && !ReferenceEquals(oldValue, value) ? oldValue : default;
     }
 
-    private bool TryGetAliveValue(TKey key, out TValue? value)
-    {
-        value = default;
-
-        if (!_dict.TryGetValue(key, out var item) || item == null || item.Expired) return false;
-
-        value = item.Visit();
-        return true;
-    }
-
     private TValue? SetFactoryValue(TKey key, TValue? value)
     {
         TValue? result;
@@ -382,13 +392,31 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
                     if (tryDispose)
                         valueToDispose = value;
 
-                    result = TryGetAliveValue(key, out var existing) ? existing : default;
+                    result = TryGetValue(key, out var existing) ? existing : default;
                 }
             }
         }
 
         valueToDispose.TryDispose();
         return result;
+    }
+
+    /// <summary>并发首次访问只发布一份同步工厂协调表，后续访问复用已发布实例。</summary>
+    private ConcurrentDictionary<TKey, SyncFactoryState> GetSyncFactories()
+    {
+        var factories = Volatile.Read(ref _syncGetOrAddValues);
+        if (factories != null) return factories;
+        var created = new ConcurrentDictionary<TKey, SyncFactoryState>(comparer);
+        return Interlocked.CompareExchange(ref _syncGetOrAddValues, created, null) ?? created;
+    }
+
+    /// <summary>并发首次访问只发布一份异步工厂协调表，不在缓存命中路径创建协调对象。</summary>
+    private ConcurrentDictionary<TKey, AsyncFactoryState> GetAsyncFactories()
+    {
+        var factories = Volatile.Read(ref _asyncGetOrAddValues);
+        if (factories != null) return factories;
+        var created = new ConcurrentDictionary<TKey, AsyncFactoryState>(comparer);
+        return Interlocked.CompareExchange(ref _asyncGetOrAddValues, created, null) ?? created;
     }
 
     private sealed class SyncFactoryState
@@ -448,7 +476,8 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
         }
     }
 
-    private void Clear()
+    /// <summary>清空缓存项并按配置释放值，不停止字典的自动过期清理。</summary>
+    public void Clear()
     {
         NonBlockingDictionary<TKey, CacheItem> data;
         lock (_gate)
