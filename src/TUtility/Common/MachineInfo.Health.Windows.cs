@@ -1,6 +1,6 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-using System.Runtime.InteropServices;
 
 namespace TUtility;
 
@@ -36,8 +36,17 @@ public partial class MachineInfo
                 if (data != null)
                 {
                     if (_windowsIdentity == null && data.Identity.Length > 0) _windowsIdentity = data.Identity;
-                    return new SystemHealthSnapshot { Identity = _windowsIdentity ?? [], Memory = ReadWindowsMemoryHealth(), Cpus = ReadWindowsCpus(), Sensors = data.Sensors, Interfaces = interfaces, Disks = MergeDiskHealth(diskIo, data.Disks), Networks = data.Networks,
-                        Sources = [.. data.Sources, new("windowsDiskIo", null, null, "", diskIo.Any(disk => disk.Status == HealthReadStatus.Ok) ? HealthReadStatus.Ok : diskIo.Length > 0 ? HealthReadStatus.WarmingUp : HealthReadStatus.Unsupported, "PDH PhysicalDisk")] };
+                    return new SystemHealthSnapshot
+                    {
+                        Identity = _windowsIdentity ?? [],
+                        Memory = ReadWindowsMemoryHealth(),
+                        Cpus = ReadWindowsCpus(),
+                        Sensors = data.Sensors,
+                        Interfaces = interfaces,
+                        Disks = MergeDiskHealth(diskIo, data.Disks),
+                        Networks = data.Networks,
+                        Sources = [.. data.Sources, new("windowsDiskIo", null, null, "", diskIo.Any(disk => disk.Status == HealthReadStatus.Ok) ? HealthReadStatus.Ok : diskIo.Length > 0 ? HealthReadStatus.WarmingUp : HealthReadStatus.Unsupported, "PDH PhysicalDisk")]
+                    };
                 }
             }
             catch (JsonException) { }

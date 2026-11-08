@@ -53,17 +53,20 @@ internal sealed class MemoryMappingAccumulator
         }
         return new()
         {
-            Status = complete ? HealthReadStatus.Ok : HealthReadStatus.Failed, Source = source,
+            Status = complete ? HealthReadStatus.Ok : HealthReadStatus.Failed,
+            Source = source,
             Truncated = !complete || _filesTruncated,
             ResidentBytes = complete ? _categories.Values.Sum(item => item.ResidentBytes) : null,
             PrivateResidentBytes = complete ? _categories.Values.Sum(item => item.PrivateResidentBytes) : null,
             ProportionalBytes = complete && proportional ? _categories.Values.Sum(item => item.ProportionalBytes ?? 0) : null,
             AnonymousExecutableBytes = complete ? AnonymousExecutableBytes : null,
             MemoryFileExecutableBytes = complete && detailedMappings ? MemoryFileExecutableBytes : null,
-            NamedStackBytes = complete && detailedMappings ? NamedStackBytes : null, SwapBytes = complete ? swap : null,
+            NamedStackBytes = complete && detailedMappings ? NamedStackBytes : null,
+            SwapBytes = complete ? swap : null,
             Categories = complete ? _categories.OrderByDescending(item => item.Value.ResidentBytes)
                 .Select(item => new MemoryMappingUsage(item.Key, item.Key, item.Value.ResidentBytes, item.Value.PrivateResidentBytes, item.Value.ProportionalBytes, item.Value.VirtualBytes)).ToArray() : [],
-            Files = files, FileCount = _files.Count
+            Files = files,
+            FileCount = _files.Count
         };
     }
 

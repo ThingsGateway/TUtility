@@ -1,18 +1,5 @@
-using Microsoft.Win32;
-
-using System.ComponentModel;
-using System.Diagnostics;
-using System.Net.NetworkInformation;
-using System.Reflection;
-using System.Runtime;
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 using System.Security;
-
-using TouchSocket.Core;
-
-using TUtility.Log;
-using TUtility.StringExtension;
 
 
 namespace TUtility;

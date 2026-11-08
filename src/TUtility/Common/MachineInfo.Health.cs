@@ -53,10 +53,17 @@ public partial class MachineInfo
         var networks = ReadNetworks(platform.Networks, elapsed);
         var snapshot = new SystemHealthSnapshot
         {
-            SampledAt = DateTimeOffset.UtcNow, DurationMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-            Identity = platform.Identity, Cpus = platform.Cpus, Memory = platform.Memory, Sensors = platform.Sensors,
-            Networks = networks, Interfaces = platform.Interfaces, Disks = platform.Disks,
-            Volumes = OperatingSystem.IsLinux() ? platform.Volumes : ReadWindowsVolumes(), Sources = platform.Sources
+            SampledAt = DateTimeOffset.UtcNow,
+            DurationMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+            Identity = platform.Identity,
+            Cpus = platform.Cpus,
+            Memory = platform.Memory,
+            Sensors = platform.Sensors,
+            Networks = networks,
+            Interfaces = platform.Interfaces,
+            Disks = platform.Disks,
+            Volumes = OperatingSystem.IsLinux() ? platform.Volumes : ReadWindowsVolumes(),
+            Sources = platform.Sources
         };
         _healthLastTimestamp = networkTime;
         lock (_healthSync)

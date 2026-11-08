@@ -29,13 +29,21 @@ public partial class MachineInfo
             var info = GC.GetGCMemoryInfo();
             var snapshot = new MemoryMonitorSnapshot
             {
-                ProcessId = process.Id, ProcessStartedAt = process.StartTime.ToUniversalTime(), SampledAt = DateTimeOffset.UtcNow,
+                ProcessId = process.Id,
+                ProcessStartedAt = process.StartTime.ToUniversalTime(),
+                SampledAt = DateTimeOffset.UtcNow,
                 DurationMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-                WorkingSetBytes = process.WorkingSet64, VirtualBytes = process.VirtualMemorySize64, PrivateBytes = process.PrivateMemorySize64,
-                ManagedBytes = GC.GetTotalMemory(false), GcCommittedBytes = info.TotalCommittedBytes,
+                WorkingSetBytes = process.WorkingSet64,
+                VirtualBytes = process.VirtualMemorySize64,
+                PrivateBytes = process.PrivateMemorySize64,
+                ManagedBytes = GC.GetTotalMemory(false),
+                GcCommittedBytes = info.TotalCommittedBytes,
                 JittedIlBytes = RuntimeFeature.IsDynamicCodeSupported ? JitInfo.GetCompiledILBytes() : null,
                 JittedMethods = RuntimeFeature.IsDynamicCodeSupported ? JitInfo.GetCompiledMethodCount() : null,
-                Mappings = mappings, Container = container, Host = host, Allocator = allocator
+                Mappings = mappings,
+                Container = container,
+                Host = host,
+                Allocator = allocator
             };
             _memoryCache.Set("memory", snapshot);
             return snapshot;

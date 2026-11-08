@@ -15,11 +15,14 @@ internal static partial class GlibcMemoryAllocator
             var info = MallInfo();
             return new()
             {
-                Status = HealthReadStatus.Ok, Source = "glibc mallinfo2",
-                ArenaBytes = checked((long)info.Arena), MappedBytes = checked((long)info.MappedBytes),
+                Status = HealthReadStatus.Ok,
+                Source = "glibc mallinfo2",
+                ArenaBytes = checked((long)info.Arena),
+                MappedBytes = checked((long)info.MappedBytes),
                 TotalBytes = checked((long)info.Arena + (long)info.MappedBytes),
                 InUseBytes = checked((long)info.InUseBytes + (long)info.MappedBytes),
-                FreeBytes = checked((long)info.FreeBytes), MainHeapTopFreeBytes = checked((long)info.MainHeapTopFreeBytes)
+                FreeBytes = checked((long)info.FreeBytes),
+                MainHeapTopFreeBytes = checked((long)info.MainHeapTopFreeBytes)
             };
         }
         catch (DllNotFoundException) { return new() { Source = "glibc mallinfo2" }; }

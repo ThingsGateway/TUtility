@@ -1,5 +1,5 @@
-using System.Globalization;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
@@ -45,8 +45,14 @@ public partial class MachineInfo
         sources.Add(new("kernel", null, null, "", File.Exists("/proc/stat") ? HealthReadStatus.Ok : HealthReadStatus.Unsupported, "procfs / sysfs"));
         return new SystemHealthSnapshot
         {
-            Identity = _linuxIdentity ??= ReadLinuxHealthIdentity(), Memory = memoryMetrics.ToArray(), Sensors = sensors.ToArray(),
-            Cpus = cpus, Disks = disks, Volumes = ReadLinuxVolumes(), Interfaces = await ReadInterfacesAsync(token).ConfigureAwait(false), Sources = sources.ToArray()
+            Identity = _linuxIdentity ??= ReadLinuxHealthIdentity(),
+            Memory = memoryMetrics.ToArray(),
+            Sensors = sensors.ToArray(),
+            Cpus = cpus,
+            Disks = disks,
+            Volumes = ReadLinuxVolumes(),
+            Interfaces = await ReadInterfacesAsync(token).ConfigureAwait(false),
+            Sources = sources.ToArray()
         };
     }
 

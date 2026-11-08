@@ -27,8 +27,11 @@ public partial class MachineInfo
                     ("containerShared", "total_shmem"), ("containerInactiveFile", "total_inactive_file") };
             return new()
             {
-                Status = usage.HasValue ? HealthReadStatus.Ok : HealthReadStatus.Failed, Version = version,
-                UsageBytes = usage, LimitBytes = unlimited ? null : limit, LimitUnlimited = unlimited,
+                Status = usage.HasValue ? HealthReadStatus.Ok : HealthReadStatus.Failed,
+                Version = version,
+                UsageBytes = usage,
+                LimitBytes = unlimited ? null : limit,
+                LimitUnlimited = unlimited,
                 Metrics = fields.Select(field => Metric(field.Item1, values.GetValueOrDefault(field.Item2), $"cgroup {version} memory.stat:{field.Item2}")).ToArray()
             };
         }
