@@ -25,6 +25,8 @@ public sealed class MemoryMonitorSnapshot
     public long? JittedIlBytes { get; init; }
     /// <summary>累计完成 JIT 的方法数量，不能换算为本机代码内存。</summary>
     public long? JittedMethods { get; init; }
+    /// <summary>原生分配器的在用和空闲逻辑空间，不与驻留映射相加。</summary>
+    public NativeAllocatorSnapshot Allocator { get; init; } = new();
     /// <summary>映射只读查询的状态和实际驻留分类。</summary>
     public ProcessMemoryBreakdown Mappings { get; init; } = new();
     /// <summary>当前进程所属容器控制组的计费，不冒充单进程占用。</summary>

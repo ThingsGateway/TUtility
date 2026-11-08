@@ -24,6 +24,7 @@ public partial class MachineInfo
                 : OperatingSystem.IsWindows() ? ReadWindowsMappings() : new ProcessMemoryBreakdown();
             var container = OperatingSystem.IsLinux() ? ReadContainerMemory() : new ContainerMemorySnapshot();
             var host = OperatingSystem.IsLinux() ? ReadHostMemory() : [];
+            var allocator = GlibcMemoryAllocator.ReadSnapshot();
             using var process = Process.GetCurrentProcess();
             var info = GC.GetGCMemoryInfo();
             var snapshot = new MemoryMonitorSnapshot
@@ -34,7 +35,7 @@ public partial class MachineInfo
                 ManagedBytes = GC.GetTotalMemory(false), GcCommittedBytes = info.TotalCommittedBytes,
                 JittedIlBytes = RuntimeFeature.IsDynamicCodeSupported ? JitInfo.GetCompiledILBytes() : null,
                 JittedMethods = RuntimeFeature.IsDynamicCodeSupported ? JitInfo.GetCompiledMethodCount() : null,
-                Mappings = mappings, Container = container, Host = host
+                Mappings = mappings, Container = container, Host = host, Allocator = allocator
             };
             _memoryCache.Set("memory", snapshot);
             return snapshot;

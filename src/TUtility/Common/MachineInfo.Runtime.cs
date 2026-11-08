@@ -172,6 +172,8 @@ public partial class MachineInfo
                     GCSettings.LargeObjectHeapCompactionMode = lohMode;
             }
 
+            var nativeTrim = input.TrimNative && OperatingSystem.IsLinux() ? GlibcMemoryAllocator.Trim() : null;
+            lock (_memorySync) _memoryCache.TryRemove("memory");
             var duration = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             var afterBytes = GC.GetTotalMemory(false);
             var changes = new[]
@@ -189,7 +191,7 @@ public partial class MachineInfo
                 _runtimeCache.Set("runtime", snapshot);
             }
             return new CollectGarbageOutput(DateTimeOffset.UtcNow, changes.Any(count => count > 0),
-                beforeBytes, afterBytes, beforeBytes - afterBytes, duration, pause, changes, snapshot);
+                beforeBytes, afterBytes, beforeBytes - afterBytes, duration, pause, changes, snapshot, nativeTrim);
         }
         finally
         {

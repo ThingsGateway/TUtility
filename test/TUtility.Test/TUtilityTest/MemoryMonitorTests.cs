@@ -228,6 +228,7 @@ public sealed class MemoryMonitorTests
             var result = service.GetMemorySnapshot();
             _output.WriteLine(System.Text.Json.JsonSerializer.Serialize(result));
             Assert.Equal(Environment.ProcessId, result.ProcessId);
+            Assert.Equal(OperatingSystem.IsLinux() ? HealthReadStatus.Ok : HealthReadStatus.Unsupported, result.Allocator.Status);
             Assert.Equal(HealthReadStatus.Ok, result.Mappings.Status);
             Assert.True(result.Mappings.ResidentBytes > 0);
             var resident = Assert.Single(result.Mappings.Files, item => item.Name == Path.GetFileName(path));

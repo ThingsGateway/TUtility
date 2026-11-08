@@ -15,6 +15,8 @@ public sealed class CollectGarbageInput
     public bool Compact { get; set; }
     /// <summary>是否在本次全代阻塞回收中压缩大对象堆。</summary>
     public bool CompactLoh { get; set; }
+    /// <summary>回收后尝试向系统归还 Linux glibc 分配器的空闲页，默认不执行。</summary>
+    public bool TrimNative { get; set; }
 }
 
 /// <summary>手动回收模式使用名称进行接口序列化。</summary>
@@ -31,4 +33,5 @@ public enum ManualGcMode
 public sealed record CollectGarbageOutput(
     DateTimeOffset CompletedAt, bool CollectionObserved, long BeforeManagedBytes,
     long AfterManagedBytes, long ReleasedBytes, double DurationMilliseconds,
-    double PauseMilliseconds, int[] CollectionCountChanges, SystemMonitorSnapshot Snapshot);
+    double PauseMilliseconds, int[] CollectionCountChanges, SystemMonitorSnapshot Snapshot,
+    NativeMemoryTrimResult? NativeTrim);
