@@ -19,7 +19,7 @@ public sealed class ColdStartIdTests
         var failures = new ConcurrentQueue<Exception>();
         var threads = Enumerable.Range(0, workers).Select(_ => new Thread(Generate) { IsBackground = true }).ToArray();
         foreach (var thread in threads) thread.Start();
-        var startedTogether = start.SignalAndWait(TimeSpan.FromSeconds(10));
+        var startedTogether = start.SignalAndWait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         var allJoined = true;
         foreach (var thread in threads)
             allJoined &= thread.Join(TimeSpan.FromSeconds(20));
