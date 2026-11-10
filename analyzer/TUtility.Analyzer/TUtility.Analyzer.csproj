@@ -13,9 +13,15 @@
 		<PackageDescription>TUtility.Analyzer 是 TUtility 的代码分析器组件，提供代码质量诊断和建议，包括字符串插值检测、UTC时间偏好等分析规则。</PackageDescription>
 	</PropertyGroup>
 
-	<ItemGroup>
-		<None Include="$(OutputPath)\$(TargetFileName)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-	</ItemGroup>
+	<!-- 按目标框架收集实际编译程序集，避免外层构建提前展开未确定的输出路径。 -->
+	<PropertyGroup>
+		<TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);IncludeAnalyzerAssemblyInPackage</TargetsForTfmSpecificContentInPackage>
+	</PropertyGroup>
+	<Target Name="IncludeAnalyzerAssemblyInPackage">
+		<ItemGroup>
+			<TfmSpecificPackageFile Include="$(TargetPath)" PackagePath="analyzers/dotnet/cs" />
+		</ItemGroup>
+	</Target>
 
 
 	<ItemGroup>
