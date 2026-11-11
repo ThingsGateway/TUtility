@@ -99,9 +99,8 @@ public class RSAHelperTests
         var keys = RSAHelper.GenerateKey(2048);
         var data = "hello world"u8.ToArray();
 
-        var encrypted = RSAHelper.Encrypt(data, keys[1]);
-        var decrypted = RSAHelper.Decrypt(encrypted, keys[0]);
-
+        var encrypted = RSAHelper.Encrypt(data, keys[1], RSAEncryptionPadding.Pkcs1);
+        var decrypted = RSAHelper.Decrypt(encrypted, keys[0], RSAEncryptionPadding.Pkcs1);
         Assert.Equal(data, decrypted);
     }
 
@@ -111,7 +110,7 @@ public class RSAHelperTests
         var keys = RSAHelper.GenerateKey(2048);
         var data = "hello world"u8.ToArray();
 
-        var encrypted = RSAHelper.Encrypt(data, keys[0]);
+        var encrypted = RSAHelper.Encrypt(data, keys[0], RSAEncryptionPadding.Pkcs1);
         Assert.NotNull(encrypted);
         Assert.NotEqual(data, encrypted);
     }
@@ -122,7 +121,7 @@ public class RSAHelperTests
         var keys = RSAHelper.GenerateKey(2048);
         var data = Array.Empty<byte>();
 
-        var encrypted = RSAHelper.Encrypt(data, keys[1]);
+        var encrypted = RSAHelper.Encrypt(data, keys[1], RSAEncryptionPadding.Pkcs1);
         Assert.NotNull(encrypted);
     }
 

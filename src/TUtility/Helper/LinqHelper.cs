@@ -1,6 +1,4 @@
-﻿using System.Runtime.CompilerServices;
-
-namespace TUtility.LinqExtension;
+﻿namespace TUtility.LinqExtension;
 
 /// <summary>
 /// Linq 帮助类。

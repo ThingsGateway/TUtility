@@ -128,13 +128,13 @@ public static class RSAHelper
     /// </remarks>
     /// <param name="data">数据明文</param>
     /// <param name="pubKey">公钥</param>
-    /// <param name="useOaep">如果为 true，则使用 OAEP 填充（仅可用于运行 Windows XP 及更高版本的计算机）执行直接 System.Security.Cryptography.RSA加密；否则，如果为 false，则使用 PKCS#1 v1.5 填充。</param>
+    /// <param name="padding">填充方式</param>
     /// <returns></returns>
-    public static Byte[] Encrypt(Byte[] data, String pubKey, Boolean useOaep = true)
+    public static Byte[] Encrypt(Byte[] data, String pubKey, RSAEncryptionPadding padding)
     {
         using var rsa = Create(pubKey);
 
-        return rsa.Encrypt(data, useOaep);
+        return rsa.Encrypt(data, padding);
     }
 
     /// <summary>RSA私钥解密。仅用于加密少量数据</summary>
@@ -144,13 +144,13 @@ public static class RSAHelper
     /// </remarks>
     /// <param name="data">数据密文</param>
     /// <param name="priKey">私钥</param>
-    /// <param name="useOaep">如果为 true，则使用 OAEP 填充（仅可用于运行 Microsoft Windows XP 及更高版本的计算机）执行直接 System.Security.Cryptography.RSA解密；否则，如果为 false 则使用 PKCS#1 v1.5 填充。</param>
+    /// <param name="padding">填充方式</param>
     /// <returns></returns>
-    public static Byte[] Decrypt(Byte[] data, String priKey, Boolean useOaep = true)
+    public static Byte[] Decrypt(Byte[] data, String priKey, RSAEncryptionPadding padding)
     {
         using var rsa = Create(priKey);
 
-        return rsa.Decrypt(data, useOaep);
+        return rsa.Decrypt(data, padding);
     }
     #endregion
 
