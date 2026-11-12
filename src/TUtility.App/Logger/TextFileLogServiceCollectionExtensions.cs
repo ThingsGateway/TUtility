@@ -19,7 +19,7 @@ public static class TextFileLogServiceCollectionExtensions
         if (string.IsNullOrWhiteSpace(options.LogPath) || string.IsNullOrWhiteSpace(options.LogFileFormat))
             throw new ArgumentException("LoggerOptions requires LogPath and LogFileFormat.", nameof(configuration));
 
-        var directory = Path.GetFullPath(options.LogPath, AppContext.BaseDirectory);
+        var directory = Path.GetFullPath(options.LogPath, AppDataPaths.RootDirectory);
         services.AddSingleton(_ =>
         {
             var log = TextFileLog.Create(directory, options.LogFileFormat);

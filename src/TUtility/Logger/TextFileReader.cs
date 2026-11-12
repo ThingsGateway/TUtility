@@ -88,7 +88,7 @@ public static class TextFileReader
                              .OrderByDescending(x => x.LastWriteTime)
                              .Select(x =>
                              {
-                                 return Path.GetRelativePath(AppContext.BaseDirectory, x.FullName);
+                                 return Path.GetRelativePath(Directory.GetCurrentDirectory(), x.FullName);
                              })
                              .ToArray();
         result.OperCode = 0;

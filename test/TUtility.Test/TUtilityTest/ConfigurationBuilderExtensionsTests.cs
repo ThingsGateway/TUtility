@@ -17,11 +17,11 @@ public sealed class ConfigurationBuilderExtensionsTests : IDisposable
     private readonly string _contentRoot = Path.Combine(Path.GetTempPath(), "tutility-jsonconfig-" + Guid.NewGuid().ToString("N"));
 
     /// <summary>以真实默认宿主执行 AddJsonConfig 并捕获最终配置根，验证与生产一致的提供器注册结果。</summary>
-    private async Task<IConfigurationRoot> BuildConfigurationRootAsync()
+    private async Task<IConfigurationRoot> BuildConfigurationRootAsync(string[]? arguments = null)
     {
         Directory.CreateDirectory(_contentRoot);
         IConfigurationRoot? captured = null;
-        using var host = Host.CreateDefaultBuilder()
+        using var host = Host.CreateDefaultBuilder(arguments)
             .UseContentRoot(_contentRoot)
             .AddJsonConfig()
             .ConfigureServices((context, _) => captured = context.Configuration as IConfigurationRoot)
@@ -46,6 +46,27 @@ public sealed class ConfigurationBuilderExtensionsTests : IDisposable
         Assert.NotEmpty(environmentIndexes);
         Assert.All(environmentIndexes, item => Assert.True(item.index > lastJson,
             $"环境变量提供器（位置 {item.index}）必须晚于最后一个 JSON 提供器（位置 {lastJson}）。"));
+    }
+
+    /// <summary>额外目录按宿主内容根读取，文件、环境变量和命令行按部署优先级生效。</summary>
+    [Theory]
+    [InlineData(false, false, "file")]
+    [InlineData(true, false, "environment")]
+    [InlineData(true, true, "command")]
+    public async Task AddJsonConfig_PreservesHostRootAndOverridePriority(bool useEnvironment, bool useCommand, string expected)
+    {
+        var key = "ConfigurationProbe" + Guid.NewGuid().ToString("N");
+        Directory.CreateDirectory(Path.Combine(_contentRoot, "Configuration"));
+        File.WriteAllText(Path.Combine(_contentRoot, "appsettings.json"), """{"ConfigurationScanDirectories":["Configuration"]}""");
+        File.WriteAllText(Path.Combine(_contentRoot, "Configuration", "Probe.json"), "{\"" + key + "\":\"file\"}");
+        var previous = Environment.GetEnvironmentVariable(key);
+        try
+        {
+            if (useEnvironment) Environment.SetEnvironmentVariable(key, "environment");
+            var root = await BuildConfigurationRootAsync(useCommand ? ["--" + key, "command"] : []);
+            Assert.Equal(expected, root[key]);
+        }
+        finally { Environment.SetEnvironmentVariable(key, previous); }
     }
 
     /// <summary>清理临时内容根目录，避免测试残留。</summary>
