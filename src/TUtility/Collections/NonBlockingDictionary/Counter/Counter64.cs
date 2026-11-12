@@ -81,7 +81,7 @@ namespace System.Collections.Concurrent
                     return Value;
                 }
 
-                var curTicks = (uint)Environment.TickCount;
+                var curTicks = unchecked((uint)TUtility.Runtime.TickCount64);
                 // more than a millisecond passed?
                 if (curTicks != lastCountTicks)
                 {

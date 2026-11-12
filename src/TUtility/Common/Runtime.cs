@@ -212,13 +212,18 @@ public static partial class Runtime
     public static Int64 AppTickCount64 => TickCount64 - AppStartTick;
 
     /// <summary>系统启动以来的毫秒数</summary>
+    /// <remarks>高精度计数按整秒和余数分别换算，避免原始计数先乘千导致溢出。</remarks>
     public static Int64 TickCount64
     {
         get
         {
-            if (Stopwatch.IsHighResolution) return Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency;
+            if (Stopwatch.IsHighResolution)
+            {
+                var timestamp = Stopwatch.GetTimestamp();
+                return timestamp / Stopwatch.Frequency * 1000 + timestamp % Stopwatch.Frequency * 1000 / Stopwatch.Frequency;
+            }
 
-            return Environment.TickCount;
+            return Environment.TickCount64;
         }
     }
 

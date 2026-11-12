@@ -116,16 +116,11 @@ namespace TUtility
 
             // 7.Others
             TopOverCostCount = options.TopOverCostCount;
-            //if (TopOverCostCount == 0)
-            //{
-            //    TopOverCostCount = 2000;
-            //}
+
 
             _TimestampShift = (byte)(WorkerIdBitLength + SeqBitLength);
             _CurrentSeqNumber = options.MinSeqNumber;
 
-            //_BaseTimeTick = BaseTime.Ticks;
-            //_StartTimeTick = (long)(DateTime.UtcNow.Subtract(BaseTime).TotalMilliseconds) - Environment.TickCount;
         }
 
 #if DEBUG
@@ -344,8 +339,6 @@ namespace TUtility
 
         protected virtual long GetCurrentTimeTick()
         {
-            //return (long)(DateTime.UtcNow - BaseTime).Ticks;
-            //return (long)(_StartTimeTick + Environment.TickCount);
             return (long)(DateTime.UtcNow - BaseTime).TotalMilliseconds;
         }
 
