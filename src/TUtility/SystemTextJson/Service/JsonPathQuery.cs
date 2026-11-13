@@ -22,7 +22,7 @@ public enum JsonPathQueryOptions
 }
 
 /// <summary>
-/// 表示可复用的预编译 JSONPath 查询，并以无结果集合分配的方式读取首个匹配节点。
+/// 表示可复用的预编译 JSONPath 查询，并以无结果集合分配的方式读取首个或唯一匹配节点。
 /// </summary>
 /// <remarks>
 /// 路径分段与首匹配遍历方式移植自 MIT 许可的 DimQ1/JsonPathPlus；此适配层直接遍历
@@ -499,7 +499,42 @@ public sealed class JsonPathQuery
     }
 
     /// <summary>
-    /// 从指定令牌位置继续解析路径，简单属性链保持循环执行，分支选择器才进入递归。
+    /// 读取唯一匹配节点；没有匹配时返回假值，出现第二个匹配时立即拒绝歧义路径。
+    /// </summary>
+    /// <param name="root">JSON 根节点。</param>
+    /// <param name="value">唯一匹配节点，显式空值也属于有效匹配。</param>
+    /// <returns>是否恰好匹配一个节点。</returns>
+    /// <exception cref="JsonException">路径匹配了多个节点。</exception>
+    public bool TrySelectSingle(JsonElement root, out JsonElement value)
+    {
+        var selection = new SelectionState { Remaining = 2 };
+        if (TryResolvePath(root, root, _tokens, 0, Options, ref selection))
+            throw new JsonException("The JSONPath expression matched more than one JSON node.");
+        value = selection.Value;
+        return selection.Remaining == 1;
+    }
+
+    /// <summary>
+    /// 在当前调用栈保存有界匹配状态，查询实例可并发复用且不分配结果集合。
+    /// </summary>
+    private struct SelectionState
+    {
+        /// <summary>距离停止遍历还需要的匹配数；首匹配为一，唯一匹配检查为二。</summary>
+        internal int Remaining;
+
+        /// <summary>最近匹配的节点，唯一匹配成功时即为调用者需要的节点。</summary>
+        internal JsonElement Value;
+
+        /// <summary>记录完整路径的匹配，达到调用者所需数量时终止所有上层遍历。</summary>
+        internal bool Add(JsonElement value)
+        {
+            Value = value;
+            return --Remaining == 0;
+        }
+    }
+
+    /// <summary>
+    /// 为过滤操作数及首匹配调用建立独立的栈上状态，不让嵌套过滤消耗外层匹配数。
     /// </summary>
     private static bool TryResolvePath(
         JsonElement current,
@@ -509,12 +544,29 @@ public sealed class JsonPathQuery
         JsonPathQueryOptions options,
         out JsonElement value)
     {
-        value = current;
+        var selection = new SelectionState { Remaining = 1 };
+        var found = TryResolvePath(current, root, tokens, tokenIndex, options, ref selection);
+        value = selection.Value;
+        return found;
+    }
+
+    /// <summary>
+    /// 从指定令牌位置继续解析路径，简单属性链保持循环执行，分支选择器才进入递归。
+    /// </summary>
+    private static bool TryResolvePath(
+        JsonElement current,
+        JsonElement root,
+        PathToken[] tokens,
+        int tokenIndex,
+        JsonPathQueryOptions options,
+        ref SelectionState selection)
+    {
+        var value = current;
         if ((uint)tokenIndex < (uint)tokens.Length && tokenIndex == tokens.Length - 1)
         {
             ref readonly var lastToken = ref tokens[tokenIndex];
             if (lastToken.Kind is TokenKind.Property or TokenKind.Index)
-                return TryResolveSinglePathToken(current, in lastToken, options, out value);
+                return TryResolveSinglePathToken(current, in lastToken, options, out value) && selection.Add(value);
         }
 
         while (tokenIndex < tokens.Length)
@@ -541,7 +593,7 @@ public sealed class JsonPathQuery
                         token.Index,
                         token.RangeEnd,
                         options,
-                        out value);
+                        ref selection);
                 case TokenKind.ArrayUnion:
                     return TryResolveArrayUnion(
                         value,
@@ -550,7 +602,7 @@ public sealed class JsonPathQuery
                         tokenIndex + 1,
                         token.Indices,
                         options,
-                        out value);
+                        ref selection);
                 case TokenKind.PropertyUnion:
                     return TryResolvePropertyUnion(
                         value,
@@ -559,23 +611,23 @@ public sealed class JsonPathQuery
                         tokenIndex + 1,
                         token.Properties,
                         options,
-                        out value);
+                        ref selection);
                 case TokenKind.Wildcard:
-                    return TryResolveWildcard(value, root, tokens, tokenIndex + 1, options, out value);
+                    return TryResolveWildcard(value, root, tokens, tokenIndex + 1, options, ref selection);
                 case TokenKind.Filter:
                     return token.Filter != null &&
-                        TryResolveFilter(value, root, tokens, tokenIndex + 1, token.Filter, options, out value);
+                        TryResolveFilter(value, root, tokens, tokenIndex + 1, token.Filter, options, ref selection);
                 case TokenKind.RecursiveProperty:
                 case TokenKind.RecursiveWildcard:
                 case TokenKind.RecursiveIndex:
                 case TokenKind.RecursiveRange:
-                    return TryResolveRecursive(value, root, tokens, tokenIndex, options, out value);
+                    return TryResolveRecursive(value, root, tokens, tokenIndex, options, ref selection);
                 default:
                     return false;
             }
         }
 
-        return true;
+        return selection.Add(value);
     }
 
     /// <summary>
@@ -651,7 +703,7 @@ public sealed class JsonPathQuery
     }
 
     /// <summary>
-    /// 按 JsonPathPlus 的排他结束语义遍历数组切片并继续解析首个匹配节点。
+    /// 按排他结束下标遍历数组切片，在所需匹配数满足时终止。
     /// </summary>
     private static bool TryResolveArrayRange(
         JsonElement current,
@@ -661,11 +713,10 @@ public sealed class JsonPathQuery
         int start,
         int end,
         JsonPathQueryOptions options,
-        out JsonElement value)
+        ref SelectionState selection)
     {
         if (current.ValueKind != JsonValueKind.Array)
         {
-            value = default;
             return false;
         }
 
@@ -676,16 +727,15 @@ public sealed class JsonPathQuery
         resolvedEnd = Math.Clamp(resolvedEnd, 0, length);
         for (var index = resolvedStart; index < resolvedEnd; index++)
         {
-            if (TryResolvePath(current[index], root, tokens, nextTokenIndex, options, out value))
+            if (TryResolvePath(current[index], root, tokens, nextTokenIndex, options, ref selection))
                 return true;
         }
 
-        value = default;
         return false;
     }
 
     /// <summary>
-    /// 按联合选择器声明顺序遍历数组下标并继续解析首个匹配节点。
+    /// 按联合选择器声明顺序遍历数组下标，在所需匹配数满足时终止。
     /// </summary>
     private static bool TryResolveArrayUnion(
         JsonElement current,
@@ -694,24 +744,23 @@ public sealed class JsonPathQuery
         int nextTokenIndex,
         int[]? indices,
         JsonPathQueryOptions options,
-        out JsonElement value)
+        ref SelectionState selection)
     {
         if (indices != null)
         {
             for (var index = 0; index < indices.Length; index++)
             {
                 if (TryResolveArrayIndex(current, indices[index], out var child) &&
-                    TryResolvePath(child, root, tokens, nextTokenIndex, options, out value))
+                    TryResolvePath(child, root, tokens, nextTokenIndex, options, ref selection))
                     return true;
             }
         }
 
-        value = default;
         return false;
     }
 
     /// <summary>
-    /// 按联合选择器声明顺序遍历对象属性并继续解析首个匹配节点。
+    /// 按联合选择器声明顺序遍历对象属性，在所需匹配数满足时终止。
     /// </summary>
     private static bool TryResolvePropertyUnion(
         JsonElement current,
@@ -720,19 +769,18 @@ public sealed class JsonPathQuery
         int nextTokenIndex,
         PropertySelector[]? properties,
         JsonPathQueryOptions options,
-        out JsonElement value)
+        ref SelectionState selection)
     {
         if (properties != null)
         {
             for (var index = 0; index < properties.Length; index++)
             {
                 if (TryResolvePropertyOrIndex(current, properties[index], options, out var child) &&
-                    TryResolvePath(child, root, tokens, nextTokenIndex, options, out value))
+                    TryResolvePath(child, root, tokens, nextTokenIndex, options, ref selection))
                     return true;
             }
         }
 
-        value = default;
         return false;
     }
 
@@ -745,13 +793,13 @@ public sealed class JsonPathQuery
         PathToken[] tokens,
         int nextTokenIndex,
         JsonPathQueryOptions options,
-        out JsonElement value)
+        ref SelectionState selection)
     {
         if (current.ValueKind == JsonValueKind.Array)
         {
             foreach (var child in current.EnumerateArray())
             {
-                if (TryResolvePath(child, root, tokens, nextTokenIndex, options, out value))
+                if (TryResolvePath(child, root, tokens, nextTokenIndex, options, ref selection))
                     return true;
             }
         }
@@ -759,17 +807,16 @@ public sealed class JsonPathQuery
         {
             foreach (var property in current.EnumerateObject())
             {
-                if (TryResolvePath(property.Value, root, tokens, nextTokenIndex, options, out value))
+                if (TryResolvePath(property.Value, root, tokens, nextTokenIndex, options, ref selection))
                     return true;
             }
         }
 
-        value = default;
         return false;
     }
 
     /// <summary>
-    /// 对直接子节点执行预编译过滤器并继续解析首个匹配节点。
+    /// 对直接子节点执行预编译过滤器，在所需匹配数满足时终止。
     /// </summary>
     private static bool TryResolveFilter(
         JsonElement current,
@@ -778,14 +825,14 @@ public sealed class JsonPathQuery
         int nextTokenIndex,
         FilterExpression filter,
         JsonPathQueryOptions options,
-        out JsonElement value)
+        ref SelectionState selection)
     {
         if (current.ValueKind == JsonValueKind.Array)
         {
             foreach (var child in current.EnumerateArray())
             {
                 if (filter.Evaluate(child, root, options) &&
-                    TryResolvePath(child, root, tokens, nextTokenIndex, options, out value))
+                    TryResolvePath(child, root, tokens, nextTokenIndex, options, ref selection))
                     return true;
             }
         }
@@ -794,17 +841,16 @@ public sealed class JsonPathQuery
             foreach (var property in current.EnumerateObject())
             {
                 if (filter.Evaluate(property.Value, root, options) &&
-                    TryResolvePath(property.Value, root, tokens, nextTokenIndex, options, out value))
+                    TryResolvePath(property.Value, root, tokens, nextTokenIndex, options, ref selection))
                     return true;
             }
         }
 
-        value = default;
         return false;
     }
 
     /// <summary>
-    /// 执行递归下降选择器并按文档顺序返回首个匹配节点。
+    /// 按文档顺序执行递归下降选择器，在所需匹配数满足时终止。
     /// </summary>
     private static bool TryResolveRecursive(
         JsonElement current,
@@ -812,7 +858,7 @@ public sealed class JsonPathQuery
         PathToken[] tokens,
         int tokenIndex,
         JsonPathQueryOptions options,
-        out JsonElement value)
+        ref SelectionState selection)
     {
         ref readonly var token = ref tokens[tokenIndex];
         var nextTokenIndex = tokenIndex + 1;
@@ -820,12 +866,12 @@ public sealed class JsonPathQuery
         {
             if (current.ValueKind == JsonValueKind.Object &&
                 TryResolvePropertyOrIndex(current, token.Property, options, out var propertyValue) &&
-                TryResolvePath(propertyValue, root, tokens, nextTokenIndex, options, out value))
+                TryResolvePath(propertyValue, root, tokens, nextTokenIndex, options, ref selection))
                 return true;
         }
         else if (token.Kind == TokenKind.RecursiveIndex &&
                  TryResolveArrayIndex(current, token.Index, out var indexedValue) &&
-                 TryResolvePath(indexedValue, root, tokens, nextTokenIndex, options, out value))
+                 TryResolvePath(indexedValue, root, tokens, nextTokenIndex, options, ref selection))
         {
             return true;
         }
@@ -838,7 +884,7 @@ public sealed class JsonPathQuery
                      token.Index,
                      token.RangeEnd,
                      options,
-                     out value))
+                     ref selection))
         {
             return true;
         }
@@ -848,9 +894,9 @@ public sealed class JsonPathQuery
             foreach (var child in current.EnumerateArray())
             {
                 if (token.Kind == TokenKind.RecursiveWildcard &&
-                    TryResolvePath(child, root, tokens, nextTokenIndex, options, out value))
+                    TryResolvePath(child, root, tokens, nextTokenIndex, options, ref selection))
                     return true;
-                if (TryResolveRecursive(child, root, tokens, tokenIndex, options, out value))
+                if (TryResolveRecursive(child, root, tokens, tokenIndex, options, ref selection))
                     return true;
             }
         }
@@ -859,14 +905,13 @@ public sealed class JsonPathQuery
             foreach (var property in current.EnumerateObject())
             {
                 if (token.Kind == TokenKind.RecursiveWildcard &&
-                    TryResolvePath(property.Value, root, tokens, nextTokenIndex, options, out value))
+                    TryResolvePath(property.Value, root, tokens, nextTokenIndex, options, ref selection))
                     return true;
-                if (TryResolveRecursive(property.Value, root, tokens, tokenIndex, options, out value))
+                if (TryResolveRecursive(property.Value, root, tokens, tokenIndex, options, ref selection))
                     return true;
             }
         }
 
-        value = default;
         return false;
     }
 

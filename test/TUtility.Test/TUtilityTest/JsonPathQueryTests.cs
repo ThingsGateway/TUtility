@@ -239,6 +239,117 @@ public sealed class JsonPathQueryTests
     }
 
     /// <summary>
+    /// 唯一查询跨越不匹配分支后仍保留目标节点，根节点及显式空值均属于有效匹配。
+    /// </summary>
+    [Theory]
+    [InlineData("{\"v\":null}", "$", "{\"v\":null}")]
+    [InlineData("{\"v\":null}", "$.v", "null")]
+    [InlineData("{\"items\":[{}, {\"v\":null}]}", "$.items[*].v", "null")]
+    [InlineData("{\"items\":[{}, {\"v\":7}]}", "$.items[0:2].v", "7")]
+    [InlineData("{\"items\":[{\"v\":null}, {}]}", "$.items[1,0].v", "null")]
+    [InlineData("{\"first\":1}", "$['missing','first']", "1")]
+    [InlineData("{\"nested\":{\"v\":null}}", "$..v", "null")]
+    [InlineData("{\"v\":null}", "$..*", "null")]
+    [InlineData("[1]", "$..[0]", "1")]
+    [InlineData("[1]", "$..[0:1]", "1")]
+    [InlineData("{\"wanted\":true,\"items\":[{\"flag\":false,\"v\":1},{\"flag\":true,\"v\":2}]}", "$.items[?(@.flag == $.wanted)].v", "2")]
+    public void SelectSingle_ShouldReturnOnlyCompleteMatch(string payload, string path, string expected)
+    {
+        using var document = JsonDocument.Parse(payload);
+        Assert.True(JsonPathQuery.TryCompile(path, out var query, out var error), error);
+
+        Assert.True(query!.TrySelectSingle(document.RootElement, out var value));
+        Assert.Equal(expected, value.GetRawText());
+    }
+
+    /// <summary>
+    /// 每类分支选择器都按匹配次数识别歧义，相同值和重复联合选择也不能当作唯一匹配。
+    /// </summary>
+    [Theory]
+    [InlineData("{\"items\":[{\"v\":7},{\"v\":7}]}", "$.items[*].v")]
+    [InlineData("{\"a\":null,\"b\":null}", "$.*")]
+    [InlineData("[1,2]", "$[0:2]")]
+    [InlineData("[1,2]", "$[0,1]")]
+    [InlineData("[1]", "$[0,0]")]
+    [InlineData("{\"a\":1,\"b\":2}", "$['a','b']")]
+    [InlineData("{\"a\":1}", "$['a','a']")]
+    [InlineData("{\"items\":[{\"keep\":true,\"v\":null},{\"keep\":true,\"v\":null}]}", "$.items[?(@.keep == true)].v")]
+    [InlineData("{\"v\":1,\"nested\":{\"v\":2}}", "$..v")]
+    [InlineData("{\"v\":{\"nested\":2}}", "$..*")]
+    [InlineData("[[1],[2]]", "$..[0]")]
+    [InlineData("[1,2]", "$..[0:2]")]
+    [InlineData("{\"a\":[{\"v\":1}],\"b\":[{}, {\"v\":2}]}", "$.*[*].v")]
+    public void SelectSingle_ShouldRejectEveryMultipleMatchSelector(string payload, string path)
+    {
+        using var document = JsonDocument.Parse(payload);
+        Assert.True(JsonPathQuery.TryCompile(path, out var query, out var error), error);
+
+        Assert.True(query!.TrySelectFirst(document.RootElement, out _));
+        Assert.Throws<JsonException>(() => query.TrySelectSingle(document.RootElement, out _));
+    }
+
+    /// <summary>
+    /// 候选节点存在但完整路径未命中时返回假值，不能将中途匹配误报为成功。
+    /// </summary>
+    [Theory]
+    [InlineData("$.missing")]
+    [InlineData("$.items[*].missing")]
+    [InlineData("$.items[?(@.v == 3)].v")]
+    [InlineData("$.items[4:9].v")]
+    [InlineData("$..missing")]
+    public void SelectSingle_ShouldReturnFalseForMissingPath(string path)
+    {
+        using var document = JsonDocument.Parse("{\"items\":[{\"v\":1},{\"v\":2}]}");
+        Assert.True(JsonPathQuery.TryCompile(path, out var query, out var error), error);
+
+        Assert.False(query!.TrySelectSingle(document.RootElement, out var value));
+        Assert.Equal(JsonValueKind.Undefined, value.ValueKind);
+    }
+
+    /// <summary>
+    /// 预编译查询的匹配计数只属于单次调用，多次失败、首匹配及并发唯一查询互不污染。
+    /// </summary>
+    [Fact]
+    public void SelectSingle_ShouldKeepSelectionStateLocalToEachCall()
+    {
+        using var single = JsonDocument.Parse("{\"items\":[{}, {\"v\":7}]}");
+        using var multiple = JsonDocument.Parse("{\"items\":[{\"v\":1},{\"v\":2}]}");
+        Assert.True(JsonPathQuery.TryCompile("$.items[*].v", out var query, out var error), error);
+
+        Parallel.For(0, 256, index =>
+        {
+            Assert.Throws<JsonException>(() => query!.TrySelectSingle(multiple.RootElement, out _));
+            Assert.True(query!.TrySelectSingle(single.RootElement, out var value));
+            Assert.Equal(7, value.GetInt32());
+            Assert.True(query.TrySelectFirst(multiple.RootElement, out value));
+            Assert.Equal(1, value.GetInt32());
+        });
+    }
+
+    /// <summary>
+    /// 唯一匹配在完整过滤遍历及预热后同样不分配托管结果集合或查询状态对象。
+    /// </summary>
+    [Fact]
+    public void SelectSingle_ShouldNotAllocateAfterFilterCompilation()
+    {
+        using var document = JsonDocument.Parse("{\"items\":[{\"m\":\"A\",\"v\":1},{\"m\":\"B\",\"v\":2}]}");
+        Assert.True(JsonPathQuery.TryCompile("$.items[?(@.m == 'B')].v", out var query, out var error), error);
+        for (var index = 0; index < 256; index++)
+            query!.TrySelectSingle(document.RootElement, out _);
+
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        var found = false;
+        JsonElement value = default;
+        for (var index = 0; index < 10_000; index++)
+            found = query!.TrySelectSingle(document.RootElement, out value);
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+
+        Assert.True(found);
+        Assert.Equal(2, value.GetInt32());
+        Assert.Equal(0, allocatedBytes);
+    }
+
+    /// <summary>
     /// 编译并执行查询，返回首个匹配节点的原始 JSON 文本。
     /// </summary>
     /// <param name="payload">JSON 负载。</param>
