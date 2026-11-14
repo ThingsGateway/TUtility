@@ -1,9 +1,10 @@
-﻿<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishTrimmed">
+﻿<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishTrimmed;PublishAot">
 	<Import Project="..\..\PackNuget.props" />
 	<PropertyGroup>
 		<TargetFrameworks>netstandard2.0</TargetFrameworks>
-		<!-- 分析器仅供编译器加载，不参与宿主应用的发布裁剪。 -->
+		<!-- 分析器仅供编译器加载，不参与宿主应用的发布裁剪或本机编译。 -->
 		<PublishTrimmed>false</PublishTrimmed>
+		<PublishAot>false</PublishAot>
 		<EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
 		<NoPackageAnalysis>true</NoPackageAnalysis>
 		<SignAssembly>false</SignAssembly>
