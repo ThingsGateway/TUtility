@@ -8,8 +8,9 @@ using TUtility.PooledAwait;
 namespace TUtility;
 
 /// <summary>
-/// 异步读写锁。支持多个线程并发读取，但写入时会阻止所有读取。
+/// 协调读准入与写优先取消通知；允许多个写者同时取得资格，不提供协议互斥。
 /// </summary>
+/// <remarks>调用方须组合读令牌并等待协议操作退出；写资格仅控制后续读准入，协议自身负责串行化。</remarks>
 public class AsyncReadWriteLock : IDisposable
 {
     private readonly int _writeReadRatio = 3; // 写3次会允许1次读，但写入也不会被阻止，具体协议取决于插件协议实现
@@ -30,7 +31,7 @@ public class AsyncReadWriteLock : IDisposable
     private long _readerCount = 0; // 当前被阻塞的读线程数
     private CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
     /// <summary>
-    /// 获取读锁，支持多个线程并发读取，但写入时会阻止所有读取。
+    /// 等待读准入并返回取消令牌；不登记活跃读者，也不持有协议资源。
     /// </summary>
     public ValueTask<CancellationToken> ReaderLockAsync(CancellationToken cancellationToken)
     {
@@ -83,13 +84,13 @@ public class AsyncReadWriteLock : IDisposable
             return token;
         }
     }
-    /// <summary>是否有等待的写操作</summary>
+    /// <summary>是否存在尚未释放的写资格，不能据此推断写者是否在等待或独占资源。</summary>
     public bool WriteWaited => _writerCount > 0;
     /// <summary>是否有等待的读操作</summary>
     public bool ReadWaited => _readerCount > 0;
 
     /// <summary>
-    /// 获取写锁，阻止所有读取。
+    /// 登记写资格，按配置取消先前读令牌；不等待其他写者或读操作退出。
     /// </summary>
     public ValueTask<IDisposable> WriterLockAsync()
     {

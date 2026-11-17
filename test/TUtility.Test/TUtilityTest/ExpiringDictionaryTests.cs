@@ -18,6 +18,27 @@ public class ExpiringDictionaryTests : IDisposable
 
     #region TryAdd / TryGetValue
 
+    /// <summary>工厂命中不得为尚未需要的缺测协调分配闭包，覆盖有键和无参两个同步入口。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GetOrAdd_WarmHit_ShouldNotAllocateFactoryClosures(bool parameterless)
+    {
+        using var cache = new ExpiringDictionary<string, string>();
+        cache.Set("key", "value");
+        Func<string, string?> keyed = static _ => throw new InvalidOperationException("A warm cache hit must not execute the factory.");
+        Func<string?> plain = static () => throw new InvalidOperationException("A warm cache hit must not execute the factory.");
+        for (var index = 0; index < 100; index++)
+            _ = parameterless ? cache.GetOrAdd("key", plain) : cache.GetOrAdd("key", keyed);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var length = 0;
+        for (var index = 0; index < 10000; index++)
+            length += (parameterless ? cache.GetOrAdd("key", plain) : cache.GetOrAdd("key", keyed)).Length;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(50000, length);
+        Assert.InRange(allocated, 0, 1024);
+    }
+
     [Fact]
     public void TryAdd_ShouldAddNewEntry()
     {
@@ -189,6 +210,57 @@ public class ExpiringDictionaryTests : IDisposable
     #endregion
 
     #region GetOrAdd
+
+    /// <summary>失效撤销旧工厂的发布资格，新一代计算不等待旧结果且不被其覆盖。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Invalidation_ShouldDetachPendingFactory(bool removeKey)
+    {
+        using var dict = new ExpiringDictionary<string, string>();
+        var pending = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var oldRead = dict.GetOrAdd("key", () => pending.Task);
+        if (removeKey) Assert.False(dict.TryRemove("key"));
+        else dict.Clear();
+        var newRead = dict.GetOrAdd("key", () => Task.FromResult<string?>("new"));
+        Assert.Equal("new", await newRead.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        pending.SetResult("old");
+        Assert.Equal("old", await oldRead);
+        Assert.True(dict.TryGetValue("key", out var cached));
+        Assert.Equal("new", cached);
+    }
+
+    /// <summary>释放后的迟到结果由原调用者持有，缓存不能重新接纳或提前释放它。</summary>
+    [Fact]
+    public async Task Dispose_ShouldLeaveUnpublishedFactoryResultToCaller()
+    {
+        using var dict = new ExpiringDictionary<string, MemoryStream>(tryDispose: true);
+        using var result = new MemoryStream();
+        var pending = new TaskCompletionSource<MemoryStream?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var read = dict.GetOrAdd("key", () => pending.Task);
+        dict.Dispose();
+        pending.SetResult(result);
+        Assert.Same(result, await read);
+        Assert.True(result.CanRead);
+        Assert.False(dict.ContainsKey("key"));
+        Assert.Throws<ObjectDisposedException>(() => dict.Set("key", result));
+    }
+
+    /// <summary>多个等待者只完成一次发布及淘汰处理，不能重复释放同一个工厂结果。</summary>
+    [Fact]
+    public async Task PendingWaiters_ShouldDisposeRejectedValueOnce()
+    {
+        using var dict = new ExpiringDictionary<string, DisposableTest>(tryDispose: true);
+        var disposed = 0;
+        var pending = new TaskCompletionSource<DisposableTest?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reads = Enumerable.Range(0, 12).Select(_ => dict.GetOrAdd("key", () => pending.Task)).ToArray();
+        var winner = new DisposableTest(() => { });
+        dict.Set("key", winner);
+        pending.SetResult(new DisposableTest(() => Interlocked.Increment(ref disposed)));
+        var values = await Task.WhenAll(reads);
+        Assert.All(values, value => Assert.Same(winner, value));
+        Assert.Equal(1, disposed);
+    }
 
     [Fact]
     public void GetOrAdd_NewKey_ShouldInvokeFactory()

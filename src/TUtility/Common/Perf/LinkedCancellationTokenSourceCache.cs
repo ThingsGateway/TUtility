@@ -3,7 +3,7 @@
 namespace TUtility;
 
 /// <summary>
-/// 链接的 CancellationTokenSource 缓存。
+/// 为顺序执行的操作缓存组合取消源；调用方只借用令牌，不得取消或释放返回的源。
 /// </summary>
 public class LinkedCancellationTokenSourceCache : IDisposable
 {
@@ -11,41 +11,26 @@ public class LinkedCancellationTokenSourceCache : IDisposable
     private CancellationToken _token1;
     private CancellationToken _token2;
     private CancellationToken _token3;
+    /// <summary>释放后不再创建链接，避免所有者退场后重新登记输入回调。</summary>
+    private bool _disposed;
 
     /// <summary>锁对象</summary>
     protected object lockThis = new();
 
     /// <summary>
-    /// 析构函数。
+    /// 输入身份完全相同且源未取消时复用，否则释放旧源并建立新链接。
     /// </summary>
-    ~LinkedCancellationTokenSourceCache()
-    {
-        Dispose();
-    }
-
-    /// <summary>
-    /// 获取一个 CancellationTokenSource，它是由两个 token 链接而成的。
-    /// 会尝试复用之前缓存的 CTS，前提是两个 token 仍然相同且未取消。
-    /// </summary>
+    /// <remarks>更换输入或释放缓存前，所有者须等待前次借用结束；本类型不支持重叠操作共享不同的输入组合。</remarks>
     public CancellationTokenSource GetLinkedTokenSource(CancellationToken token1, CancellationToken token2, CancellationToken token3 = default)
     {
         lock (lockThis)
         {
-            // 如果缓存的 CTS 已经取消或 Dispose，或者 token 不同，重新创建
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_cachedCts?.IsCancellationRequested != false ||
                 !_token1.Equals(token1) || !_token2.Equals(token2) || !_token3.Equals(token3))
             {
-#if NET6_0_OR_GREATER
-                if (_cachedCts?.TryReset() != true)
-                {
-                    _cachedCts?.Dispose();
-                    _cachedCts = CancellationTokenSource.CreateLinkedTokenSource(token1, token2, token3);
-                }
-#else
                 _cachedCts?.Dispose();
-
                 _cachedCts = CancellationTokenSource.CreateLinkedTokenSource(token1, token2, token3);
-#endif
 
 
                 _token1 = token1;
@@ -64,6 +49,7 @@ public class LinkedCancellationTokenSourceCache : IDisposable
     {
         lock (lockThis)
         {
+            _disposed = true;
             _cachedCts?.Dispose();
             _cachedCts = null;
         }

@@ -7,62 +7,19 @@ namespace TUtility;
 /// </summary>
 /// <typeparam name="TKey">键类型。</typeparam>
 /// <typeparam name="TValue">值类型。</typeparam>
+[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "所有 Lazy 实例均显式提供值工厂，不使用 TValue 的无参构造函数。")]
 public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
 {
-    /// <summary>缓存项</summary>
-    public class CacheItem
-    {
-        private TValue? _value;
-        /// <summary>数值</summary>
-        public TValue? Value { get => _value; }
-
-        /// <summary>过期时间。系统启动以来的毫秒数</summary>
-        public Int64 ExpiredTime { get; set; }
-
-        /// <summary>是否过期</summary>
-        public Boolean Expired => ExpiredTime <= Runtime.TickCount64;
-
-        /// <summary>访问时间</summary>
-        public Int64 VisitTime { get; private set; }
-
-        /// <summary>构造缓存项</summary>
-        /// <param name="value"></param>
-        /// <param name="expire"></param>
-        public CacheItem(TValue? value, Int32 expire) => Set(value, expire);
-
-        /// <summary>设置数值和过期时间</summary>
-        /// <param name="value"></param>
-        /// <param name="expire">过期时间，秒</param>
-        public void Set(TValue? value, Int32 expire)
-        {
-            _value = value;
-
-            var now = VisitTime = Runtime.TickCount64;
-            if (expire <= 0)
-                ExpiredTime = Int64.MaxValue;
-            else
-                ExpiredTime = now + expire * 1000L;
-        }
-
-        /// <summary>更新访问时间并返回数值</summary>
-        /// <returns></returns>
-        public TValue? Visit()
-        {
-            VisitTime = Runtime.TickCount64;
-            var rs = _value;
-            if (rs == null) return default;
-
-            return rs;
-        }
-    }
-    private volatile NonBlockingDictionary<TKey, CacheItem> _dict;
+    private volatile NonBlockingDictionary<TKey, ExpiringCacheItem<TValue>> _dict;
 
     private readonly TimerX _cleanupTimer;
     private readonly object _gate = new();
     /// <summary>同步工厂首次缺测时才创建协调表，普通字典读写不承担其初始化开销。</summary>
-    private ConcurrentDictionary<TKey, SyncFactoryState>? _syncGetOrAddValues;
+    private ConcurrentDictionary<TKey, Lazy<TValue?>>? _syncGetOrAddValues;
     /// <summary>异步工厂首次缺测时才创建协调表，同步使用场景不保留异步协调状态。</summary>
-    private ConcurrentDictionary<TKey, AsyncFactoryState>? _asyncGetOrAddValues;
+    private ConcurrentDictionary<TKey, Lazy<Task<TValue?>>>? _asyncGetOrAddValues;
+    /// <summary>终止写入和迟到工厂发布；已返回给调用者的值不由失效路径再次释放。</summary>
+    private volatile bool _disposed;
     private int defaultExpire = 3600;
     private bool tryDispose;
     IEqualityComparer<TKey>? comparer;
@@ -76,7 +33,7 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     {
         defaultExpire = expire;
         this.comparer = comparer;
-        _dict = new NonBlockingDictionary<TKey, CacheItem>(comparer);
+        _dict = new NonBlockingDictionary<TKey, ExpiringCacheItem<TValue>>(comparer);
         this.tryDispose = tryDispose;
         _cleanupTimer = new TimerX(TimerClear, null, 60000, 60000) { Async = true };
     }
@@ -93,6 +50,7 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
         bool result;
         lock (_gate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_dict.TryGetValue(key, out var item))
             {
                 if (!item.Expired)
@@ -107,7 +65,7 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
             }
             else
             {
-                result = _dict.TryAdd(key, new CacheItem(value, defaultExpire));
+                result = _dict.TryAdd(key, new ExpiringCacheItem<TValue>(value, defaultExpire));
             }
         }
 
@@ -123,10 +81,11 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
         TValue? oldValueToDispose = default;
         lock (_gate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_dict.TryGetValue(key, out var item) && item != null)
                 oldValueToDispose = SetItemValue(item, value);
             else
-                _dict.TryAdd(key, new CacheItem(value, defaultExpire));
+                _dict.TryAdd(key, new ExpiringCacheItem<TValue>(value, defaultExpire));
         }
 
         if (tryDispose) oldValueToDispose.TryDispose();
@@ -139,6 +98,7 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     /// <returns>如果包含且未过期，则为 true；否则为 false。</returns>
     public bool ContainsKey(TKey key)
     {
+        if (_disposed) return false;
         if (!_dict.TryGetValue(key, out var item) || item == null) return false;
         return !item.Expired;
     }
@@ -153,6 +113,7 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     {
         value = default!;
 
+        if (_disposed) return false;
         if (!_dict.TryGetValue(key, out var item) || item == null || item.Expired) return false;
 
         value = item.Value!;
@@ -171,15 +132,25 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
 
         if (TryGetValue(key, out var value)) return value!;
 
-        var factories = GetSyncFactories();
-        var state = factories.GetOrAdd(key, static _ => new SyncFactoryState());
+        ConcurrentDictionary<TKey, Lazy<TValue?>> factories;
+        Lazy<TValue?> state;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (TryGetValue(key, out value)) return value!;
+            factories = GetSyncFactories();
+            if (!factories.TryGetValue(key, out state!))
+            {
+                factories[key] = state = CreateSyncFactory(key, func);
+            }
+        }
         try
         {
-            return SetFactoryValue(key, state.GetValue(key, func))!;
+            return state.Value!;
         }
         finally
         {
-            factories.TryRemove(new KeyValuePair<TKey, SyncFactoryState>(key, state));
+            factories.TryRemove(new KeyValuePair<TKey, Lazy<TValue?>>(key, state));
         }
     }
     /// <summary>
@@ -194,15 +165,25 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
 
         if (TryGetValue(key, out var value)) return value!;
 
-        var factories = GetAsyncFactories();
-        var state = factories.GetOrAdd(key, static _ => new AsyncFactoryState());
+        ConcurrentDictionary<TKey, Lazy<Task<TValue?>>> factories;
+        Lazy<Task<TValue?>> state;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (TryGetValue(key, out value)) return value!;
+            factories = GetAsyncFactories();
+            if (!factories.TryGetValue(key, out state!))
+            {
+                factories[key] = state = CreateAsyncFactory(key, func);
+            }
+        }
         try
         {
-            return SetFactoryValue(key, await state.GetValue(key, func).ConfigureAwait(false))!;
+            return (await state.Value.ConfigureAwait(false))!;
         }
         finally
         {
-            factories.TryRemove(new KeyValuePair<TKey, AsyncFactoryState>(key, state));
+            factories.TryRemove(new KeyValuePair<TKey, Lazy<Task<TValue?>>>(key, state));
         }
     }
     /// <summary>
@@ -217,16 +198,7 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
 
         if (TryGetValue(key, out var value)) return value!;
 
-        var factories = GetSyncFactories();
-        var state = factories.GetOrAdd(key, static _ => new SyncFactoryState());
-        try
-        {
-            return SetFactoryValue(key, state.GetValue(func))!;
-        }
-        finally
-        {
-            factories.TryRemove(new KeyValuePair<TKey, SyncFactoryState>(key, state));
-        }
+        return GetOrAdd(key, BindFactory(func));
     }
 
     /// <summary>
@@ -235,22 +207,13 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     /// <param name="key">键。</param>
     /// <param name="func">值工厂函数。</param>
     /// <returns>获取或添加的值。</returns>
-    public async Task<TValue> GetOrAdd(TKey key, Func<Task<TValue?>> func)
+    public Task<TValue> GetOrAdd(TKey key, Func<Task<TValue?>> func)
     {
         ArgumentNullException.ThrowIfNull(func);
 
-        if (TryGetValue(key, out var value)) return value!;
+        if (TryGetValue(key, out var value)) return Task.FromResult(value!);
 
-        var factories = GetAsyncFactories();
-        var state = factories.GetOrAdd(key, static _ => new AsyncFactoryState());
-        try
-        {
-            return SetFactoryValue(key, await state.GetValue(func).ConfigureAwait(false))!;
-        }
-        finally
-        {
-            factories.TryRemove(new KeyValuePair<TKey, AsyncFactoryState>(key, state));
-        }
+        return GetOrAdd(key, BindFactory(func));
     }
 
     /// <summary>
@@ -264,6 +227,8 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
         bool result;
         lock (_gate)
         {
+            _syncGetOrAddValues?.TryRemove(key, out _);
+            _asyncGetOrAddValues?.TryRemove(key, out _);
             result = _dict.TryRemove(key, out var data);
             if (result && tryDispose && data != null)
                 valueToDispose = data.Value;
@@ -289,6 +254,7 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
         TValue result;
         lock (_gate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_dict.TryGetValue(key, out var item) && item != null)
             {
                 if (item.Expired)
@@ -304,7 +270,7 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
             }
             else
             {
-                item = new CacheItem(addValueFactory(key), defaultExpire);
+                item = new ExpiringCacheItem<TValue>(addValueFactory(key), defaultExpire);
                 _dict.TryAdd(key, item);
                 result = item.Visit()!;
             }
@@ -329,6 +295,7 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
         TValue result;
         lock (_gate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_dict.TryGetValue(key, out var item) && item != null)
             {
                 if (item.Expired)
@@ -344,7 +311,7 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
             }
             else
             {
-                item = new CacheItem(addValueFactory, defaultExpire);
+                item = new ExpiringCacheItem<TValue>(addValueFactory, defaultExpire);
                 _dict.TryAdd(key, item);
                 result = item.Visit()!;
             }
@@ -353,19 +320,24 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
         oldValueToDispose.TryDispose();
         return result;
     }
-    private TValue? SetItemValue(CacheItem item, TValue? value)
+    private TValue? SetItemValue(ExpiringCacheItem<TValue> item, TValue? value)
     {
         var oldValue = item.Value;
         item.Set(value, defaultExpire);
         return tryDispose && !ReferenceEquals(oldValue, value) ? oldValue : default;
     }
 
-    private TValue? SetFactoryValue(TKey key, TValue? value)
+    /// <summary>每个工厂只发布一次；失效后仍将结果交给等待者，未接纳值由调用者负责释放。</summary>
+    private TValue? SetFactoryValue(TKey key, TValue? value, object factory)
     {
         TValue? result;
         TValue? valueToDispose = default;
         lock (_gate)
         {
+            var current = factory is Lazy<TValue?> sync
+                ? _syncGetOrAddValues?.TryGetValue(key, out var syncState) == true && ReferenceEquals(syncState, sync)
+                : _asyncGetOrAddValues?.TryGetValue(key, out var asyncState) == true && ReferenceEquals(asyncState, factory);
+            if (_disposed || !current) return value;
             if (_dict.TryGetValue(key, out var item) && item != null)
             {
                 if (!item.Expired)
@@ -382,7 +354,7 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
             }
             else
             {
-                var newItem = new CacheItem(value, defaultExpire);
+                var newItem = new ExpiringCacheItem<TValue>(value, defaultExpire);
                 if (_dict.TryAdd(key, newItem))
                 {
                     result = newItem.Visit();
@@ -402,88 +374,59 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     }
 
     /// <summary>并发首次访问只发布一份同步工厂协调表，后续访问复用已发布实例。</summary>
-    private ConcurrentDictionary<TKey, SyncFactoryState> GetSyncFactories()
+    private ConcurrentDictionary<TKey, Lazy<TValue?>> GetSyncFactories()
     {
         var factories = Volatile.Read(ref _syncGetOrAddValues);
         if (factories != null) return factories;
-        var created = new ConcurrentDictionary<TKey, SyncFactoryState>(comparer);
+        var created = new ConcurrentDictionary<TKey, Lazy<TValue?>>(comparer);
         return Interlocked.CompareExchange(ref _syncGetOrAddValues, created, null) ?? created;
     }
 
     /// <summary>并发首次访问只发布一份异步工厂协调表，不在缓存命中路径创建协调对象。</summary>
-    private ConcurrentDictionary<TKey, AsyncFactoryState> GetAsyncFactories()
+    private ConcurrentDictionary<TKey, Lazy<Task<TValue?>>> GetAsyncFactories()
     {
         var factories = Volatile.Read(ref _asyncGetOrAddValues);
         if (factories != null) return factories;
-        var created = new ConcurrentDictionary<TKey, AsyncFactoryState>(comparer);
+        var created = new ConcurrentDictionary<TKey, Lazy<Task<TValue?>>>(comparer);
         return Interlocked.CompareExchange(ref _asyncGetOrAddValues, created, null) ?? created;
     }
 
-    private sealed class SyncFactoryState
+    /// <summary>缺测登记时才捕获工厂和身份，命中入口不分配闭包。</summary>
+    private Lazy<TValue?> CreateSyncFactory(TKey key, Func<TKey, TValue?> func)
     {
-        private readonly object _syncRoot = new();
-        private bool _hasValue;
-        private TValue? _value;
-
-        public TValue? GetValue(TKey key, Func<TKey, TValue?> func)
-        {
-            lock (_syncRoot)
-            {
-                if (!_hasValue)
-                {
-                    _value = func(key);
-                    _hasValue = true;
-                }
-
-                return _value;
-            }
-        }
-
-        public TValue? GetValue(Func<TValue?> func)
-        {
-            lock (_syncRoot)
-            {
-                if (!_hasValue)
-                {
-                    _value = func();
-                    _hasValue = true;
-                }
-
-                return _value;
-            }
-        }
+        Lazy<TValue?>? factory = null;
+        factory = new Lazy<TValue?>(() => SetFactoryValue(key, func(key), factory!));
+        return factory;
     }
 
-    private sealed class AsyncFactoryState
+    /// <summary>异步工厂及发布共用同一身份，捕获状态仅在首次缺测时创建。</summary>
+    private Lazy<Task<TValue?>> CreateAsyncFactory(TKey key, Func<TKey, Task<TValue?>> func)
     {
-        private readonly object _syncRoot = new();
-        private Task<TValue?>? _task;
-
-        public Task<TValue?> GetValue(TKey key, Func<TKey, Task<TValue?>> func)
-        {
-            lock (_syncRoot)
-            {
-                return _task ??= func(key);
-            }
-        }
-
-        public Task<TValue?> GetValue(Func<Task<TValue?>> func)
-        {
-            lock (_syncRoot)
-            {
-                return _task ??= func();
-            }
-        }
+        Lazy<Task<TValue?>>? factory = null;
+        factory = new Lazy<Task<TValue?>>(() => CompleteFactoryAsync(key, func, factory!));
+        return factory;
     }
 
-    /// <summary>清空缓存项并按配置释放值，不停止字典的自动过期清理。</summary>
+    /// <summary>无参同步工厂仅在缓存缺测后适配，命中不创建委托。</summary>
+    private static Func<TKey, TValue?> BindFactory(Func<TValue?> func) => _ => func();
+
+    /// <summary>无参异步工厂仅在缓存缺测后适配，返回任务继续由原工厂拥有。</summary>
+    private static Func<TKey, Task<TValue?>> BindFactory(Func<Task<TValue?>> func) => _ => func();
+
+    /// <summary>共享异步计算及发布任务，避免多个等待者重复处理同一未接纳值。</summary>
+    private async Task<TValue?> CompleteFactoryAsync(TKey key, Func<TKey, Task<TValue?>> func, object factory)
+        => SetFactoryValue(key, await func(key).ConfigureAwait(false), factory);
+
+    /// <summary>清空缓存并撤销在途工厂的发布资格；迟到结果归原调用者，自动清理继续运行。</summary>
     public void Clear()
     {
-        NonBlockingDictionary<TKey, CacheItem> data;
+        NonBlockingDictionary<TKey, ExpiringCacheItem<TValue>> data;
         lock (_gate)
         {
             data = _dict;
             _dict = new(comparer);
+            _syncGetOrAddValues?.Clear();
+            _asyncGetOrAddValues?.Clear();
         }
 
         if (tryDispose)
@@ -539,6 +482,11 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     /// </summary>
     public void Dispose()
     {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+        }
         _cleanupTimer.Dispose();
         Clear();
     }

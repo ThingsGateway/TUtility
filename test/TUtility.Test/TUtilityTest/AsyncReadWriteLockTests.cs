@@ -86,8 +86,9 @@ public class AsyncReadWriteLockTests
         Assert.False(rwLock.WriteWaited);
     }
 
+    /// <summary>多个写资格可同时进入，释放一个资格不代表其余写操作已经退出。</summary>
     [Fact]
-    public async Task WriterLockAsync_MultipleWriters_ShouldQueue()
+    public async Task WriterLockAsync_MultipleWriters_ShouldEnterWithoutMutualExclusion()
     {
         var rwLock = new AsyncReadWriteLock(3, true);
         var writerLock1 = await rwLock.WriterLockAsync();
@@ -95,6 +96,7 @@ public class AsyncReadWriteLockTests
 
         var writerLock2Task = rwLock.WriterLockAsync().AsTask();
         Assert.True(rwLock.WriteWaited);
+        Assert.True(writerLock2Task.IsCompletedSuccessfully);
 
         writerLock1.Dispose();
         var writerLock2 = await writerLock2Task;
