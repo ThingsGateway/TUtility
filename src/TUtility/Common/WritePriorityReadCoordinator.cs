@@ -11,16 +11,16 @@ namespace TUtility;
 /// 协调读准入与写优先取消通知；允许多个写者同时取得资格，不提供协议互斥。
 /// </summary>
 /// <remarks>调用方须组合读令牌并等待协议操作退出；写资格仅控制后续读准入，协议自身负责串行化。</remarks>
-public class AsyncReadWriteLock : IDisposable
+public class WritePriorityReadCoordinator : IDisposable
 {
     private readonly int _writeReadRatio = 3; // 写3次会允许1次读，但写入也不会被阻止，具体协议取决于插件协议实现
 
     /// <summary>
-    /// 初始化异步读写锁。
+    /// 配置写读比例和读取消策略；写资格不提供写者之间的互斥。
     /// </summary>
     /// <param name="writeReadRatio">写读比率。</param>
     /// <param name="writePriority">是否优先写入。</param>
-    public AsyncReadWriteLock(int writeReadRatio, bool writePriority)
+    public WritePriorityReadCoordinator(int writeReadRatio, bool writePriority)
     {
         _writeReadRatio = writeReadRatio;
         _writePriority = writePriority;
@@ -33,7 +33,7 @@ public class AsyncReadWriteLock : IDisposable
     /// <summary>
     /// 等待读准入并返回取消令牌；不登记活跃读者，也不持有协议资源。
     /// </summary>
-    public ValueTask<CancellationToken> ReaderLockAsync(CancellationToken cancellationToken)
+    public ValueTask<CancellationToken> WaitForReadAsync(CancellationToken cancellationToken)
     {
         if (Interlocked.Read(ref _writerCount) == 0)
         {
@@ -49,7 +49,7 @@ public class AsyncReadWriteLock : IDisposable
         return SlowPath(this, cancellationToken);
 
         static async PooledValueTask<CancellationToken> SlowPath(
-            AsyncReadWriteLock @this,
+            WritePriorityReadCoordinator @this,
             CancellationToken cancellationToken)
         {
             Task? task = null;
@@ -85,18 +85,18 @@ public class AsyncReadWriteLock : IDisposable
         }
     }
     /// <summary>是否存在尚未释放的写资格，不能据此推断写者是否在等待或独占资源。</summary>
-    public bool WriteWaited => _writerCount > 0;
+    public bool HasActiveWriters => _writerCount > 0;
     /// <summary>是否有等待的读操作</summary>
-    public bool ReadWaited => _readerCount > 0;
+    public bool HasWaitingReaders => _readerCount > 0;
 
     /// <summary>
     /// 登记写资格，按配置取消先前读令牌；不等待其他写者或读操作退出。
     /// </summary>
-    public ValueTask<IDisposable> WriterLockAsync()
+    public ValueTask<IDisposable> EnterWriteAsync()
     {
-        return WriterLockAsync(this);
+        return EnterWriteAsync(this);
 
-        static async PooledValueTask<IDisposable> WriterLockAsync(AsyncReadWriteLock @this)
+        static async PooledValueTask<IDisposable> EnterWriteAsync(WritePriorityReadCoordinator @this)
         {
             if (Interlocked.Increment(ref @this._writerCount) == 1)
             {
@@ -172,9 +172,9 @@ public class AsyncReadWriteLock : IDisposable
     private int _writeSinceLastReadCount = 0;
     private struct Writer : IDisposable
     {
-        private readonly AsyncReadWriteLock _lock;
+        private readonly WritePriorityReadCoordinator _lock;
 
-        public Writer(AsyncReadWriteLock lockObj)
+        public Writer(WritePriorityReadCoordinator lockObj)
         {
             _lock = lockObj;
         }

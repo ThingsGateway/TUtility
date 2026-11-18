@@ -3,7 +3,7 @@
 namespace TUtility;
 
 /// <summary>
-/// 为顺序执行的操作缓存组合取消源；调用方只借用令牌，不得取消或释放返回的源。
+/// 缓存同一输入代次的组合取消源；调用方只借用令牌，源的取消与释放由缓存所有者负责。
 /// </summary>
 public class LinkedCancellationTokenSourceCache : IDisposable
 {
@@ -20,8 +20,8 @@ public class LinkedCancellationTokenSourceCache : IDisposable
     /// <summary>
     /// 输入身份完全相同且源未取消时复用，否则释放旧源并建立新链接。
     /// </summary>
-    /// <remarks>更换输入或释放缓存前，所有者须等待前次借用结束；本类型不支持重叠操作共享不同的输入组合。</remarks>
-    public CancellationTokenSource GetLinkedTokenSource(CancellationToken token1, CancellationToken token2, CancellationToken token3 = default)
+    /// <remarks>相同输入允许重叠借用；更换输入前须结束或取消旧代次，最终释放前须等待借用结束。</remarks>
+    public CancellationToken GetLinkedToken(CancellationToken token1, CancellationToken token2, CancellationToken token3 = default)
     {
         lock (lockThis)
         {
@@ -38,7 +38,7 @@ public class LinkedCancellationTokenSourceCache : IDisposable
                 _token3 = token3;
             }
 
-            return _cachedCts;
+            return _cachedCts.Token;
         }
     }
 

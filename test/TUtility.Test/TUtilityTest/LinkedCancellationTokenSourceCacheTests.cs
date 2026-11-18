@@ -18,9 +18,9 @@ public class LinkedCancellationTokenSourceCacheTests
         using var third = new CancellationTokenSource();
         using var replacement = new CancellationTokenSource();
         var inputs = new[] { first.Token, second.Token, third.Token };
-        _ = cache.GetLinkedTokenSource(inputs[0], inputs[1], inputs[2]).Token;
+        _ = cache.GetLinkedToken(inputs[0], inputs[1], inputs[2]);
         inputs[changedIndex] = replacement.Token;
-        var token = cache.GetLinkedTokenSource(inputs[0], inputs[1], inputs[2]).Token;
+        var token = cache.GetLinkedToken(inputs[0], inputs[1], inputs[2]);
         new[] { first, second, third }[changedIndex].Cancel();
         Assert.False(token.IsCancellationRequested);
         var waiting = Task.Delay(Timeout.Infinite, token);
@@ -34,11 +34,11 @@ public class LinkedCancellationTokenSourceCacheTests
     {
         using var cache = new LinkedCancellationTokenSourceCache();
         using var input = new CancellationTokenSource();
-        var source = cache.GetLinkedTokenSource(input.Token, default);
-        Assert.Same(source, cache.GetLinkedTokenSource(input.Token, default));
+        var source = cache.GetLinkedToken(input.Token, default);
+        Assert.Equal(source, cache.GetLinkedToken(input.Token, default));
         input.Cancel();
-        var rebuilt = cache.GetLinkedTokenSource(input.Token, default);
-        Assert.NotSame(source, rebuilt);
+        var rebuilt = cache.GetLinkedToken(input.Token, default);
+        Assert.NotEqual(source, rebuilt);
         Assert.True(rebuilt.IsCancellationRequested);
     }
 
@@ -47,9 +47,9 @@ public class LinkedCancellationTokenSourceCacheTests
     public void DisposedCache_ShouldRejectNewOperations()
     {
         var cache = new LinkedCancellationTokenSourceCache();
-        _ = cache.GetLinkedTokenSource(TestContext.Current.CancellationToken, default);
+        _ = cache.GetLinkedToken(TestContext.Current.CancellationToken, default);
         cache.Dispose();
         cache.Dispose();
-        Assert.Throws<ObjectDisposedException>(() => cache.GetLinkedTokenSource(TestContext.Current.CancellationToken, default));
+        Assert.Throws<ObjectDisposedException>(() => cache.GetLinkedToken(TestContext.Current.CancellationToken, default));
     }
 }
