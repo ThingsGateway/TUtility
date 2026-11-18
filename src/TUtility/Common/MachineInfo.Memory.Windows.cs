@@ -15,7 +15,7 @@ public partial class MachineInfo
     internal static unsafe ProcessMemoryBreakdown ReadWindowsMappings()
     {
         const string source = "QueryWorkingSet / VirtualQuery";
-        var started = Stopwatch.GetTimestamp();
+        var started = TUtility.ValueStopwatch.StartNew();
         var handle = new IntPtr(-1);
         var capacity = 65536;
         var buffer = VirtualAlloc(IntPtr.Zero, checked((nuint)((capacity + 1) * IntPtr.Size)), 0x3000, 0x04);
@@ -31,7 +31,7 @@ public partial class MachineInfo
                 var error = Marshal.GetLastPInvokeError();
                 if (error != 24 || capacity == MaximumPages)
                     return new() { Status = error == 5 ? HealthReadStatus.Denied : HealthReadStatus.Failed, Source = source, Truncated = error == 24 };
-                if (Stopwatch.GetElapsedTime(started).TotalSeconds > 2)
+                if (started.GetElapsedTime().TotalSeconds > 2)
                     return new() { Status = HealthReadStatus.Failed, Source = source, Truncated = true };
                 capacity = (int)Math.Min(MaximumPages, Math.Max((long)capacity * 2, (long)pages[0] + 1024));
                 VirtualFree(buffer, 0, 0x8000);
@@ -58,7 +58,7 @@ public partial class MachineInfo
             long resident = 0, privateResident = 0;
             for (var index = 1; index <= count; index++)
             {
-                if ((index & 1023) == 0 && Stopwatch.GetElapsedTime(started).TotalSeconds > 2)
+                if ((index & 1023) == 0 && started.GetElapsedTime().TotalSeconds > 2)
                     return totals.Complete(source, false, false, null, false);
                 var entry = pages[index];
                 var address = (entry >> 12) << 12;

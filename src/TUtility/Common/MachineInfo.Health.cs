@@ -42,7 +42,7 @@ public partial class MachineInfo
     {
         await Task.Yield();
         _stopping.Token.ThrowIfCancellationRequested();
-        var started = Stopwatch.GetTimestamp();
+        var started = TUtility.ValueStopwatch.StartNew();
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
         budget.CancelAfter(TimeSpan.FromSeconds(15));
         var platform = OperatingSystem.IsLinux() ? await ReadLinuxHealthAsync(budget.Token).ConfigureAwait(false)
@@ -54,7 +54,7 @@ public partial class MachineInfo
         var snapshot = new SystemHealthSnapshot
         {
             SampledAt = DateTimeOffset.UtcNow,
-            DurationMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+            DurationMilliseconds = started.GetElapsedTime().TotalMilliseconds,
             Identity = platform.Identity,
             Cpus = platform.Cpus,
             Memory = platform.Memory,
@@ -169,11 +169,11 @@ public partial class MachineInfo
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
             timeout.CancelAfter(TimeSpan.FromSeconds(3));
-            var started = Stopwatch.GetTimestamp();
+            var started = TUtility.ValueStopwatch.StartNew();
             double? connect = null;
             string? error = null;
             using var client = new TcpClient();
-            try { await client.ConnectAsync(host, port, timeout.Token).ConfigureAwait(false); connect = Stopwatch.GetElapsedTime(started).TotalMilliseconds; }
+            try { await client.ConnectAsync(host, port, timeout.Token).ConfigureAwait(false); connect = started.GetElapsedTime().TotalMilliseconds; }
             catch (SocketException exception) { error = exception.SocketErrorCode.ToString(); }
             catch (OperationCanceledException) when (!_stopping.IsCancellationRequested) { error = "Timeout"; }
             double? roundTrip = null;

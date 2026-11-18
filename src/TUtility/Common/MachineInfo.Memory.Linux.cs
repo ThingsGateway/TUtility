@@ -21,7 +21,7 @@ public partial class MachineInfo
     /// <summary>用十六 KiB 栈缓冲流式分行并只物化文件名；超长行停止采样，只解析参与统计的千字节字段。</summary>
     internal static ProcessMemoryBreakdown ReadLinuxMappings(TextReader reader)
     {
-        var started = Stopwatch.GetTimestamp();
+        var started = TUtility.ValueStopwatch.StartNew();
         var totals = new MemoryMappingAccumulator();
         var kind = "Other";
         var name = string.Empty;
@@ -55,7 +55,7 @@ public partial class MachineInfo
             if (remaining.IsEmpty) break;
             var line = (newline >= 0 ? remaining[..newline] : remaining).TrimEnd('\r');
             offset += newline >= 0 ? newline + 1 : remaining.Length;
-            if (++lines > 262144 || ((lines & 255) == 0 && Stopwatch.GetElapsedTime(started).TotalSeconds > 2))
+            if (++lines > 262144 || ((lines & 255) == 0 && started.GetElapsedTime().TotalSeconds > 2))
                 return totals.Complete("/proc/self/smaps", false, false, null, true);
             var space = line.IndexOf(' ');
             var dash = line.IndexOf('-');

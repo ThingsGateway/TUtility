@@ -202,11 +202,11 @@ public class CodeReviewFixTests
     {
         var cron = new Cron("0 0 0 1 1 *");
         var time = new DateTime(2024, 6, 15, 0, 0, 0);
-        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var sw = TUtility.ValueStopwatch.StartNew();
         var next = cron.GetNext(time);
-        sw.Stop();
+        var swElapsed = sw.GetElapsedTime();
 
-        Assert.True(sw.ElapsedMilliseconds < 1000, $"GetNext took {sw.ElapsedMilliseconds}ms, expected < 1000ms");
+        Assert.True((long)swElapsed.TotalMilliseconds < 1000, $"GetNext took {(long)swElapsed.TotalMilliseconds}ms, expected < 1000ms");
         Assert.Equal(new DateTime(2025, 1, 1, 0, 0, 0), next);
     }
 

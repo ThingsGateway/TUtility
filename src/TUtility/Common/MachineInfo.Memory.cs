@@ -19,7 +19,7 @@ public partial class MachineInfo
         {
             _stopping.Token.ThrowIfCancellationRequested();
             if (_memoryCache.TryGetValue("memory", out var cached)) return cached;
-            var started = Stopwatch.GetTimestamp();
+            var started = TUtility.ValueStopwatch.StartNew();
             var mappings = OperatingSystem.IsLinux() ? ReadLinuxMappings()
                 : OperatingSystem.IsWindows() ? ReadWindowsMappings() : new ProcessMemoryBreakdown();
             var container = OperatingSystem.IsLinux() ? ReadContainerMemory() : new ContainerMemorySnapshot();
@@ -32,7 +32,7 @@ public partial class MachineInfo
                 ProcessId = process.Id,
                 ProcessStartedAt = process.StartTime.ToUniversalTime(),
                 SampledAt = DateTimeOffset.UtcNow,
-                DurationMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                DurationMilliseconds = started.GetElapsedTime().TotalMilliseconds,
                 WorkingSetBytes = process.WorkingSet64,
                 VirtualBytes = process.VirtualMemorySize64,
                 PrivateBytes = process.PrivateMemorySize64,
