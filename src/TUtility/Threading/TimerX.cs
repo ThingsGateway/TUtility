@@ -457,6 +457,9 @@ public class TimerX : ITimerx, IThreadPoolWorkItem
     /// <summary>是否已设置下一次时间</summary>
     internal Boolean hasSetNext;
 
+    /// <summary>串行化外部重新定时和回调结束后的自动推进，防止覆盖新到期时间。</summary>
+    private readonly object _scheduleLock = new();
+
     private void SetNextTick(Int64 ms)
     {
         // 使用开机滴答来做定时调度，无惧时间回拨，每次修正时间基准
@@ -475,14 +478,17 @@ public class TimerX : ITimerx, IThreadPoolWorkItem
         _nextTick = nextTick;
     }
 
-    /// <summary>设置下一次运行时间</summary>
+    /// <summary>设置下一次运行时间，与回调结束时的自动推进互斥。</summary>
     /// <param name="ms">小于等于0表示马上调度</param>
     public void SetNext(Int32 ms)
     {
 
-        SetNextTick(ms);
+        lock (_scheduleLock)
+        {
+            SetNextTick(ms);
 
-        hasSetNext = true;
+            hasSetNext = true;
+        }
 
         Scheduler.Wake();
     }
@@ -490,6 +496,15 @@ public class TimerX : ITimerx, IThreadPoolWorkItem
     /// <summary>设置下一次执行时间，并获取间隔</summary>
     /// <returns>返回下一次执行的间隔时间，不能小于等于0，否则定时器被销毁</returns>
     internal Int32 SetAndGetNextTime(int ms)
+    {
+        lock (_scheduleLock)
+        {
+            return AdvanceNextTime(ms);
+        }
+    }
+
+    /// <summary>在调度锁内计算周期推进；外部已设置的新到期时间具有优先权。</summary>
+    private Int32 AdvanceNextTime(int ms)
     {
         if (Period < 0)
         {

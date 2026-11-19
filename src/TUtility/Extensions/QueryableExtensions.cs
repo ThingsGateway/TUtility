@@ -23,16 +23,39 @@ public static class QueryableExtensions
 
         int pageIndex = Math.Max(1, basePageInput.Current);
         int pageSize = basePageInput.Size;
-        var source = list as ICollection<T> ?? list.ToList();
-        var num = count ?? source.Count;
+        var knownCount = count;
+        if (!knownCount.HasValue && list.TryGetNonEnumeratedCount(out var sourceCount))
+            knownCount = sourceCount;
+
+        List<T2> records;
+        int num;
+        if (knownCount.HasValue)
+        {
+            num = knownCount.Value;
+            if (pageSize <= 0) pageSize = num > 0 ? num : 1;
+            var skip = (long)(pageIndex - 1) * pageSize;
+            var page = skip >= num
+                ? Enumerable.Empty<T>()
+                : list.Sort(basePageInput.SortField).Skip((int)skip).Take(pageSize);
+            records = selector == null ? page.Cast<T2>().ToList() : page.Select(selector).ToList();
+        }
+        else
+        {
+            num = 0;
+            records = new();
+            var skip = (long)(pageIndex - 1) * pageSize;
+            foreach (var item in list.Sort(basePageInput.SortField))
+            {
+                if (pageSize <= 0 ? pageIndex == 1 : num >= skip && records.Count < pageSize)
+                    records.Add(selector == null ? (T2)(object)item! : selector(item));
+                num = checked(num + 1);
+            }
+        }
+
         if (pageSize <= 0) pageSize = num > 0 ? num : 1;
         var pageCount = num == 0 ? 0 : (double)num / pageSize;
         int pageCountResult = (int)Math.Ceiling(pageCount);
 
-        var result = pageCountResult == 0 || pageIndex > pageCountResult
-            ? Enumerable.Empty<T>()
-            : source.Sort(basePageInput.SortField).Skip((pageIndex - 1) * pageSize).Take(pageSize);
-        var records = selector == null ? result.Cast<T2>().ToList() : result.Select(selector).ToList();
         return new PagedList<T2>
         {
             Current = pageIndex,
@@ -53,33 +76,10 @@ public static class QueryableExtensions
     /// <param name="basePageInput">参数</param>
     /// <param name="count">总大小。</param>
     /// <returns>分页集合</returns>
+    /// <remarks>已知总数时读取当前页即停止；未知总数时单次遍历计数并收集当前页，显式排序仍由排序器维护候选缓冲。</remarks>
     public static PagedList<T> ToPagedList<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(this IEnumerable<T> list, BasePageInput basePageInput, int? count = null)
     {
 
-        ArgumentNullException.ThrowIfNull(list);
-        ArgumentNullException.ThrowIfNull(basePageInput);
-
-        int pageIndex = Math.Max(1, basePageInput.Current);
-        int pageSize = basePageInput.Size;
-        var source = list as ICollection<T> ?? list.ToList();
-        var num = count ?? source.Count;
-        if (pageSize <= 0) pageSize = num > 0 ? num : 1;
-        var pageCount = num == 0 ? 0 : (double)num / pageSize;
-        int pageCountResult = (int)Math.Ceiling(pageCount);
-
-        var result = pageCountResult == 0 || pageIndex > pageCountResult
-            ? Enumerable.Empty<T>()
-            : source.Sort(basePageInput.SortField).Skip((pageIndex - 1) * pageSize).Take(pageSize);
-        var records = result.ToList();
-        return new PagedList<T>
-        {
-            Current = pageIndex,
-            Size = pageSize,
-            Records = records,
-            Total = num,
-            Pages = pageCountResult,
-            HasNextPages = pageIndex < pageCountResult,
-            HasPrevPages = pageIndex - 1 > 0
-        };
+        return list.ToPagedList(basePageInput, static item => item, count);
     }
 }
