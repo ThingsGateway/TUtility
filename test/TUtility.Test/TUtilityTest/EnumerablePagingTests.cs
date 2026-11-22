@@ -27,11 +27,13 @@ public sealed class EnumerablePagingTests
     {
         var source = Enumerable.Range(1, 100_000).Where(static value => value % 2 == 0);
         var input = new BasePageInput { Current = 2, Size = 50 };
+#pragma warning disable CA1851 // “IEnumerable”集合可能的多个枚举
         for (var index = 0; index < 3; index++) source.ToPagedList(input);
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         var page = source.ToPagedList(input);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+#pragma warning restore CA1851 // “IEnumerable”集合可能的多个枚举
 
         Assert.Equal(50_000, page.Total);
         Assert.Equal(Enumerable.Range(51, 50).Select(value => value * 2), page.Records);
