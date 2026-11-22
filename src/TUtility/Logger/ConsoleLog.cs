@@ -41,7 +41,7 @@ public class ConsoleLog : Logger
     protected override async Task SafetyDisposeAsync(bool disposing)
     {
         if (this == Default) return;
-        await _Timer.SafeDisposeAsync().ConfigureAwait(false);
+        _Timer.SafeDispose();
         await base.SafetyDisposeAsync(disposing).ConfigureAwait(false);
     }
     /// <summary>

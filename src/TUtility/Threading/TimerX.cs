@@ -10,7 +10,7 @@
 /// <para>该定时器不能放入太多任务，否则适得其反！</para>
 /// <para>TimerX必须维持对象，否则Scheduler也没有维持对象时，大家很容易一起被GC回收。</para>
 /// </remarks>
-public class TimerX : ITimerx, IThreadPoolWorkItem
+public class TimerX : IDisposable, IThreadPoolWorkItem
 {
     #region 属性
     /// <summary>编号</summary>
@@ -416,7 +416,7 @@ public class TimerX : ITimerx, IThreadPoolWorkItem
     /// 销毁标记
     /// </summary>
     public bool Disposed { get; private set; }
-    /// <summary>销毁定时器</summary>
+    /// <summary>停止后续调度并释放定时器，不等待已经开始的回调。</summary>
     public void Dispose()
     {
         Disposed = true;
@@ -438,14 +438,6 @@ public class TimerX : ITimerx, IThreadPoolWorkItem
         // 释放非托管资源
         Scheduler?.Remove(this);
 
-    }
-
-    /// <summary>异步销毁</summary>
-    /// <returns></returns>
-    public ValueTask DisposeAsync()
-    {
-        Dispose();
-        return default;
     }
 
     #endregion
@@ -587,9 +579,9 @@ public class TimerX : ITimerx, IThreadPoolWorkItem
         }
     }
     /// <summary>更改计时器的启动时间和方法调用之间的时间间隔。</summary>
-    /// <param name="dueTime">一个 TimeSpan，表示在调用构造 ITimer 时指定的回调方法之前的延迟时间量。 指定 InfiniteTimeSpan 可防止重新启动计时器。 指定 Zero 可立即重新启动计时器。</param>
-    /// <param name="period">构造 Timer 时指定的回调方法调用之间的时间间隔。 指定 InfiniteTimeSpan 可以禁用定期终止。</param>
-    /// <returns></returns>
+    /// <param name="dueTime">首次触发前的延迟；换算为毫秒后为负值时保留当前触发时间。</param>
+    /// <param name="period">触发间隔；换算为毫秒后小于或等于零时释放定时器。</param>
+    /// <returns>成功修改时返回 true；绝对时间或 Cron 定时器返回 false。</returns>
     public Boolean Change(TimeSpan dueTime, TimeSpan period)
     {
         return Change((int)dueTime.TotalMilliseconds, (int)period.TotalMilliseconds);
@@ -605,9 +597,9 @@ public class TimerX : ITimerx, IThreadPoolWorkItem
         return Change((int)dueTime, period);
     }
     /// <summary>更改计时器的启动时间和方法调用之间的时间间隔。</summary>
-    /// <param name="dueTime">一个 TimeSpan，表示在调用构造 ITimer 时指定的回调方法之前的延迟时间量。 指定 InfiniteTimeSpan 可防止重新启动计时器。 指定 Zero 可立即重新启动计时器。</param>
-    /// <param name="period">构造 Timer 时指定的回调方法调用之间的时间间隔。 指定 InfiniteTimeSpan 可以禁用定期终止。</param>
-    /// <returns></returns>
+    /// <param name="dueTime">首次触发前的延迟，单位毫秒；负值保留当前触发时间。</param>
+    /// <param name="period">触发间隔，单位毫秒；小于或等于零时释放定时器。</param>
+    /// <returns>成功修改时返回 true；绝对时间或 Cron 定时器返回 false。</returns>
     public Boolean Change(int dueTime, int period)
     {
         if (Absolutely) return false;

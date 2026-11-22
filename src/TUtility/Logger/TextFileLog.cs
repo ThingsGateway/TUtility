@@ -104,8 +104,8 @@ public class TextFileLog : Logger
     /// <param name="disposing">是否正在释放。</param>
     protected override async Task SafetyDisposeAsync(bool disposing)
     {
-        await _Timer.DisposeAsync().ConfigureAwait(false);
-        await _WriteTimer.DisposeAsync().ConfigureAwait(false);
+        _Timer.Dispose();
+        _WriteTimer.Dispose();
         WriteAndClose(DateTime.MinValue);
         DoWriteAndClose(null);
         cache.TryRemove(CacheKey, out _);
