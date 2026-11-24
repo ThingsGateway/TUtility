@@ -4,9 +4,6 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
-using TouchSocket.Core;
-
-using TUtility.Log;
 using TUtility.StringExtension;
 
 namespace TUtility.Extension;
@@ -342,7 +339,7 @@ public static class ProcessHelper
     /// <returns>进程退出代码</returns>
     public static Int32 RunNew(this String cmd, String? arguments = null, Int32 msWait = 0, Action<String?>? output = null, Encoding? encoding = null, Action<Process>? onExit = null, String? working = null)
     {
-        if (XTrace.Log.LogLevel <= LogLevel.Debug) XTrace.Write($"Run {cmd} {arguments} {msWait}", LogLevel.Debug);
+        if (CoreTrace.IsEnabled(TraceEventType.Verbose)) CoreTrace.Write(TraceEventType.Verbose, $"Run {cmd} {arguments} {msWait}");
 
         // 修正文件路径
         var fileName = cmd;
@@ -372,8 +369,8 @@ public static class ProcessHelper
             }
             else
             {
-                p.OutputDataReceived += (s, e) => { if (e.Data != null) XTrace.Write(e.Data, LogLevel.Debug); };
-                p.ErrorDataReceived += (s, e) => { if (e.Data != null) XTrace.Log.Error(e.Data); };
+                p.OutputDataReceived += (s, e) => { if (e.Data != null) CoreTrace.Write(TraceEventType.Verbose, e.Data); };
+                p.ErrorDataReceived += (s, e) => { if (e.Data != null) CoreTrace.Write(TraceEventType.Error, e.Data); };
             }
         }
         if (onExit != null) p.Exited += (s, e) => { if (s is Process proc) onExit(proc); };
@@ -412,7 +409,7 @@ public static class ProcessHelper
     /// <returns></returns>
     public static Process ShellExecute(this String fileName, String? arguments = null, String? workingDirectory = null)
     {
-        if (XTrace.Log.LogLevel <= LogLevel.Debug) XTrace.Write($"ShellExecute {fileName} {arguments} {workingDirectory}", LogLevel.Debug);
+        if (CoreTrace.IsEnabled(TraceEventType.Verbose)) CoreTrace.Write(TraceEventType.Verbose, $"ShellExecute {fileName} {arguments} {workingDirectory}");
 
         var p = new Process();
         var si = p.StartInfo;
@@ -448,7 +445,7 @@ public static class ProcessHelper
     {
         try
         {
-            if (XTrace.Log.LogLevel <= LogLevel.Debug) XTrace.Write($"Execute {cmd} {arguments}", LogLevel.Debug);
+            if (CoreTrace.IsEnabled(TraceEventType.Verbose)) CoreTrace.Write(TraceEventType.Verbose, $"Execute {cmd} {arguments}");
 
             outputEncoding ??= GetDefaultOutputEncoding();
 
@@ -492,7 +489,7 @@ public static class ProcessHelper
         }
         catch (Exception ex)
         {
-            if (XTrace.Log.LogLevel <= LogLevel.Debug) XTrace.Log.Error(ex.Message);
+            if (CoreTrace.IsEnabled(TraceEventType.Verbose)) CoreTrace.Write(TraceEventType.Error, ex.Message);
             return null;
         }
     }

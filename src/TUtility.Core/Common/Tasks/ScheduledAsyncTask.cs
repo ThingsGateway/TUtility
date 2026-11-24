@@ -1,6 +1,4 @@
-﻿using TouchSocket.Core;
-
-using TUtility.PooledAwait;
+﻿using TUtility.PooledAwait;
 
 namespace TUtility;
 
@@ -16,7 +14,8 @@ public class ScheduledAsyncTask : SafetyDestructionDisposableObject, IScheduledT
     private readonly CancellationToken _token;
     private TimerX? _timer;
     private object? _state;
-    private ILog LogMessage;
+    /// <summary>将任务执行异常交给调用方处理。</summary>
+    private readonly Action<Exception>? _onError;
 
     /// <summary>执行周期</summary>
     public Int32 Period => _timer?.Period ?? 0;
@@ -29,12 +28,12 @@ public class ScheduledAsyncTask : SafetyDestructionDisposableObject, IScheduledT
     /// <param name="interval">间隔时间（毫秒）。</param>
     /// <param name="taskFunc">任务函数。</param>
     /// <param name="state">状态对象。</param>
-    /// <param name="log">日志接口。</param>
+    /// <param name="onError">任务执行异常回调。</param>
     /// <param name="token">取消令牌。</param>
-    public ScheduledAsyncTask(int interval, Func<object?, CancellationToken, ValueTask> taskFunc, object? state, ILog log, CancellationToken token)
+    public ScheduledAsyncTask(int interval, Func<object?, CancellationToken, ValueTask> taskFunc, object? state, Action<Exception>? onError, CancellationToken token)
     {
         IntervalMS = interval;
-        LogMessage = log;
+        _onError = onError;
         _state = state;
         _valueTaskFunc = taskFunc;
         _token = token;
@@ -46,12 +45,12 @@ public class ScheduledAsyncTask : SafetyDestructionDisposableObject, IScheduledT
     /// <param name="interval">间隔时间（毫秒）。</param>
     /// <param name="taskFunc">任务函数。</param>
     /// <param name="state">状态对象。</param>
-    /// <param name="log">日志接口。</param>
+    /// <param name="onError">任务执行异常回调。</param>
     /// <param name="token">取消令牌。</param>
-    public ScheduledAsyncTask(int interval, Func<object?, CancellationToken, Task> taskFunc, object? state, ILog log, CancellationToken token)
+    public ScheduledAsyncTask(int interval, Func<object?, CancellationToken, Task> taskFunc, object? state, Action<Exception>? onError, CancellationToken token)
     {
         IntervalMS = interval;
-        LogMessage = log;
+        _onError = onError;
         _state = state;
         _taskFunc = taskFunc;
         _token = token;
@@ -125,7 +124,7 @@ public class ScheduledAsyncTask : SafetyDestructionDisposableObject, IScheduledT
             }
             catch (Exception ex)
             {
-                @this.LogMessage?.LogWarning(ex);
+                @this._onError?.Invoke(ex);
             }
 
         }

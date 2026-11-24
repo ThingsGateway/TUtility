@@ -1,9 +1,5 @@
 ﻿using System.Collections.Concurrent;
 
-using TouchSocket.Core;
-
-using TUtility.Log;
-
 namespace TUtility.Collections;
 
 /// <summary>资源池。支持空闲释放，主要用于数据库连接池和网络连接池</summary>
@@ -176,7 +172,7 @@ public abstract class IdleObjectPool<T> : SafetyDestructionDisposableObject, IPo
         {
             return false;
         }
-        if ((value is IDisposableObject db && db.DisposedValue) || (value is IDisposableValue db2 && db2.DisposedValue))
+        if (value is IDisposableValue db && db.DisposedValue)
         {
             return false;
         }
@@ -345,16 +341,14 @@ public abstract class IdleObjectPool<T> : SafetyDestructionDisposableObject, IPo
     #endregion
 
     #region 日志
-    /// <summary>日志</summary>
-    public ILog Log { get; set; } = Logger.Null;
+    /// <summary>资源池诊断回调，未设置时不输出。</summary>
+    public Action<string>? Log { get; set; }
 
     /// <summary>写日志</summary>
     /// <param name="message"></param>
     public void WriteLog(string message)
     {
-        if (Log?.LogLevel > LogLevel.Info) return;
-
-        Log.Info(Name + "." + message);
+        Log?.Invoke(Name + "." + message);
     }
     #endregion
 }

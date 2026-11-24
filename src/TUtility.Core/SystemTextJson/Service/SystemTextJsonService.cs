@@ -6,8 +6,6 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
-using TouchSocket.Core;
-
 namespace TUtility.Json.Extension;
 
 /// <summary>
@@ -15,6 +13,9 @@ namespace TUtility.Json.Extension;
 /// </summary>
 public class SystemTextJsonService
 {
+    /// <summary>供归池写入器解除调用方缓冲区引用；仅作占位，不接收序列化输出。</summary>
+    private static readonly ArrayBufferWriter<byte> _detachedOutput = new();
+
     /// <summary>
     /// 复用生成缩进 JSON 的写入器，避免高频消息序列化反复创建写入器对象。
     /// </summary>
@@ -29,6 +30,10 @@ public class SystemTextJsonService
     /// 选项缓存。
     /// </summary>
     private static readonly Dictionary<string, JsonSerializerOptions> _optionsCache;
+    /// <summary>串行发布默认解析器、转换器及由它们生成的选项缓存。</summary>
+    private static readonly object _registrationLock = new();
+    /// <summary>由集成程序集注册的转换器快照，基础库不引用具体协议或日志类型。</summary>
+    private static JsonConverter[] _additionalConverters = [];
     /// <summary>
     /// 默认实例。
     /// </summary>
@@ -105,7 +110,11 @@ public class SystemTextJsonService
 
 
         AddConverter<SystemTextJsonEncodingConverter>(options, static () => new SystemTextJsonEncodingConverter());
-        AddConverter<JsonStringEnumConverter<LogLevel>>(options, static () => new JsonStringEnumConverter<LogLevel>());
+        foreach (var converter in Volatile.Read(ref _additionalConverters))
+        {
+            if (!options.Converters.Any(item => item.GetType() == converter.GetType()))
+                options.Converters.Add(converter);
+        }
     }
 
     /// <summary>
@@ -114,7 +123,7 @@ public class SystemTextJsonService
     /// <param name="options"></param>
     public static JsonSerializerOptions AddResolver(JsonSerializerOptions options)
     {
-        foreach (var item in _addedResolvers)
+        foreach (var item in Volatile.Read(ref _addedResolvers))
         {
             options = AddResolver(options, item);
         }
@@ -164,7 +173,7 @@ public class SystemTextJsonService
         JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
         JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
 
-        foreach (var item in _addedResolvers)
+        foreach (var item in Volatile.Read(ref _addedResolvers))
         {
             AddResolver(item);
         }
@@ -194,7 +203,7 @@ public class SystemTextJsonService
     /// <summary>
     /// 已添加的解析器列表。
     /// </summary>
-    internal static ConcurrentList<JsonSerializerContext> _addedResolvers = new();
+    internal static IReadOnlyList<JsonSerializerContext> _addedResolvers = Array.Empty<JsonSerializerContext>();
     /// <summary>
     /// 添加默认解析器。
     /// </summary>
@@ -203,13 +212,37 @@ public class SystemTextJsonService
     {
         ArgumentNullException.ThrowIfNull(jsonSerializerContext);
 
-        for (int i = 0; i < _addedResolvers.Count; i++)
+        lock (_registrationLock)
         {
-            if (ReferenceEquals(_addedResolvers[i], jsonSerializerContext) || _addedResolvers[i].GetType() == jsonSerializerContext.GetType())
-                return;
+            for (int i = 0; i < _addedResolvers.Count; i++)
+            {
+                if (ReferenceEquals(_addedResolvers[i], jsonSerializerContext) || _addedResolvers[i].GetType() == jsonSerializerContext.GetType())
+                    return;
+            }
+            Volatile.Write(ref _addedResolvers, [.. _addedResolvers, jsonSerializerContext]);
+            lock (_optionsCache)
+            {
+                _optionsCache.Clear();
+                Default = new();
+            }
         }
-        _addedResolvers.Add(jsonSerializerContext);
-        Default = new();
+    }
+
+    /// <summary>注册集成层的默认转换器，并刷新随后创建的默认服务和选项。</summary>
+    /// <param name="converter">可由多个序列化调用安全共享的转换器。</param>
+    public static void AddDefaultConverter(JsonConverter converter)
+    {
+        ArgumentNullException.ThrowIfNull(converter);
+        lock (_registrationLock)
+        {
+            if (_additionalConverters.Any(item => item.GetType() == converter.GetType())) return;
+            Volatile.Write(ref _additionalConverters, [.. _additionalConverters, converter]);
+            lock (_optionsCache)
+            {
+                _optionsCache.Clear();
+                Default = new();
+            }
+        }
     }
     /// <summary>
     /// 添加解析器。
@@ -261,7 +294,7 @@ public class SystemTextJsonService
     [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling.", Justification = "<Pending>")]
     public object FromSystemTextJsonString(string json, Type type, JsonSerializerOptions? options = null)
     {
-        if (json.IsNullOrEmpty()) return null;
+        if (string.IsNullOrEmpty(json)) return null;
         return JsonSerializer.Deserialize(json, type, options ?? JsonSerializerOptions)!;
     }
     /// <summary>
@@ -369,7 +402,7 @@ public class SystemTextJsonService
     }
 
     /// <summary>
-    /// 将对象序列化到调用方负责释放的池化字节块，并按缩进模式复用 JSON 写入器。
+    /// 使用当前服务的选项将对象序列化为 JSON 字符串。
     /// </summary>
     [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "<Pending>")]
     [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling.", Justification = "<Pending>")]
@@ -380,14 +413,14 @@ public class SystemTextJsonService
     }
 
     /// <summary>
-    /// 序列化
+    /// 将对象写为 UTF-8 JSON，缓冲区由调用方持有和释放。
     /// </summary>
     [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "<Pending>")]
     [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling.", Justification = "<Pending>")]
-    public ByteBlock ToSystemTextJsonUtf8Bytes(object item, bool indented = true, bool ignoreNull = true)
+    public void WriteSystemTextJson(IBufferWriter<byte> buffer, object item, bool indented = true, bool ignoreNull = true)
     {
+        ArgumentNullException.ThrowIfNull(buffer);
         var options = ignoreNull ? indented ? IgnoreNullIndentedOptions : IgnoreNullNoneIndentedOptions : indented ? IndentedOptions : NoneIndentedOptions;
-        var buffer = new ByteBlock(1024);
         var writerPool = indented ? _indentedWriterPool : _noneIndentedWriterPool;
         Utf8JsonWriter writer;
         if (writerPool.TryTake(out var reusableWriter))
@@ -410,13 +443,12 @@ public class SystemTextJsonService
         {
             JsonSerializer.Serialize(writer, item, item?.GetType() ?? typeof(object), options);
             writer.Flush();
+            writer.Reset(_detachedOutput);
             writerPool.Add(writer);
-            return buffer;
         }
         catch
         {
             writer.Dispose();
-            buffer.Dispose();
             throw;
         }
     }

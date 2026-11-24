@@ -2,8 +2,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-using TouchSocket.Core;
-
 namespace TUtility.Json.Extension;
 
 /// <summary>
@@ -144,10 +142,10 @@ public static class SystemTextJsonExtension
     /// <param name="item">要序列化的对象。</param>
     /// <param name="indented">是否缩进。</param>
     /// <param name="ignoreNull">是否忽略空值。</param>
-    /// <returns>字节块。</returns>
-    public static ByteBlock ToSystemTextJsonUtf8Bytes(this object item, bool indented = true, bool ignoreNull = true)
+    /// <param name="buffer">由调用方管理生命周期的 UTF-8 JSON 输出缓冲区。</param>
+    public static void WriteSystemTextJson(this object item, IBufferWriter<byte> buffer, bool indented = true, bool ignoreNull = true)
     {
-        return SystemTextJsonService.ToSystemTextJsonUtf8Bytes(item, indented, ignoreNull);
+        SystemTextJsonService.WriteSystemTextJson(buffer, item, indented, ignoreNull);
     }
     /// <summary>
     /// 序列化为 JSON 元素。

@@ -1,11 +1,11 @@
-﻿using TouchSocket.Core;
+﻿
 namespace TUtility;
 
 /// <summary>
-/// 池化，不保留借出的对象
+/// 池化，保留借出的对象，清空时Dispose销毁
 /// </summary>
 /// <typeparam name="T"></typeparam>
-public class ObjectPool<T> where T : class
+public class DisposeObjectPool<T> : SafetyDestructionDisposableObject where T : class
 {
     #region 属性
     /// <summary>名称</summary>
@@ -14,69 +14,50 @@ public class ObjectPool<T> where T : class
     /// <summary>空闲个数</summary>
     public Int32 FreeCount => _free.Count;
 
+    /// <summary>繁忙个数</summary>
+    public Int32 BusyCount => _busy.Count;
 
     /// <summary>基础空闲集合。只保存最小个数，最热部分</summary>
     private readonly Stack<T> _free = new();
+
+    /// <summary>借出去的放在这</summary>
+    private readonly HashSet<T> _busy = new();
 
     #endregion
 
     #region 构造
     /// <summary>实例化一个资源池</summary>
-    public ObjectPool()
+    public DisposeObjectPool()
     {
-        Name = $"ObjectPool<{typeof(T).Name}>";
+        Name = $"DisposeObjectPool<{typeof(T).Name}>";
     }
 
-    /// <summary>
-    /// 实例化一个资源池。
-    /// </summary>
-    /// <param name="useGcClear">是否使用 GC 清理回调。</param>
-    public ObjectPool(Boolean useGcClear) : this()
+    /// <summary>销毁</summary>
+    /// <param name="disposing"></param>
+    protected override void SafetyDispose(bool disposing)
     {
-        if (useGcClear) Gen2GcCallback.Register(s => (s as ObjectPool<T>)!.OnGen2(), this);
+        Clear();
     }
-    private Int64 _next;
-    private Boolean OnGen2()
-    {
-        var now = Runtime.TickCount64;
-        if (_next <= 0)
-            _next = now + 300000;
-        else if (_next < now)
-        {
-            Clear();
-            _next = now + 300000;
-        }
-
-        return true;
-    }
-
 
     #endregion
 
     #region 主方法
     /// <summary>借出</summary>
     /// <returns></returns>
-    public virtual T? TryGet()
+    public virtual T? Get()
     {
-        T? pi = null;
+        lock (lockThis)
         {
-            lock (lockThis)
+            if (_free.Count == 0)
             {
-                if (_free.Count > 0)
-                {
-                    pi = _free.Pop();
-                    if (!OnGet(pi)) return null;
-                }
-                else
-                {
-                    pi = null;
-                }
+                return null;
             }
 
-            // 如果拿到的对象不可用，则重新借
+            var pi = _free.Pop();
+            if (!OnGet(pi)) return default;
+            _busy.Add(pi);
+            return pi;
         }
-
-        return pi;
     }
 
     /// <summary>借出时是否可用</summary>
@@ -86,21 +67,24 @@ public class ObjectPool<T> where T : class
 
     /// <summary>归还</summary>
     /// <param name="value"></param>
-    public virtual Boolean TryPut(T value)
+    public virtual Boolean Return(T value)
     {
         if (value == null) return false;
-
-        // 是否可用
-        if (!OnReturn(value))
-        {
-            return false;
-        }
-        if ((value is IDisposableObject db && db.DisposedValue) || (value is IDisposableValue db2 && db2.DisposedValue))
-        {
-            return false;
-        }
         lock (lockThis)
         {
+            _busy.Remove(value);
+
+            // 是否可用
+            if (!OnReturn(value))
+            {
+                return false;
+            }
+
+            if (value is IDisposableValue db && db.DisposedValue)
+            {
+                return false;
+            }
+
             _free.Push(value);
         }
 
@@ -117,17 +101,26 @@ public class ObjectPool<T> where T : class
     {
         lock (lockThis)
         {
-            var count = _free.Count;
+            var count = _free.Count + _busy.Count;
             while (_free.Count > 0)
             {
                 var pi = _free.Pop();
+                OnDispose(pi);
             }
 
+            foreach (var item in _busy)
+            {
+                OnDispose(item);
+            }
+            _busy.Clear();
             return count;
         }
 
     }
 
+    /// <summary>销毁</summary>
+    /// <param name="value"></param>
+    protected virtual void OnDispose(T? value) => value.TryDispose();
     #endregion
 
     /// <summary>锁对象</summary>

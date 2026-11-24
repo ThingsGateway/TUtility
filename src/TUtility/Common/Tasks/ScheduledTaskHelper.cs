@@ -19,11 +19,11 @@ public static class ScheduledTaskHelper
         if (int.TryParse(interval, out int intervalV))
         {
             var intervalMilliseconds = intervalV < 1 ? 1 : intervalV;
-            return new ScheduledAsyncTask(intervalMilliseconds, func, state, log, cancellationToken);
+            return new ScheduledAsyncTask(intervalMilliseconds, func, state, log is null ? null : log.LogWarning, cancellationToken);
         }
         else
         {
-            return new CronScheduledTask(interval, func, state, log, cancellationToken);
+            return new CronScheduledTask(interval, func, state, log is null ? null : log.LogWarning, cancellationToken);
         }
     }
     /// <summary>
@@ -40,11 +40,11 @@ public static class ScheduledTaskHelper
         if (int.TryParse(interval, out int intervalV))
         {
             var intervalMilliseconds = intervalV < 1 ? 1 : intervalV;
-            return new ScheduledAsyncTask(intervalMilliseconds, func, state, log, cancellationToken);
+            return new ScheduledAsyncTask(intervalMilliseconds, func, state, log is null ? null : log.LogWarning, cancellationToken);
         }
         else
         {
-            return new CronScheduledTask(interval, func, state, log, cancellationToken);
+            return new CronScheduledTask(interval, func, state, log is null ? null : log.LogWarning, cancellationToken);
         }
     }
     /// <summary>
@@ -61,11 +61,11 @@ public static class ScheduledTaskHelper
         if (int.TryParse(interval, out int intervalV))
         {
             var intervalMilliseconds = intervalV < 1 ? 1 : intervalV;
-            return new ScheduledSyncTask(intervalMilliseconds, action, state, log, cancellationToken);
+            return new ScheduledSyncTask(intervalMilliseconds, action, state, log is null ? null : log.LogWarning, cancellationToken);
         }
         else
         {
-            return new CronScheduledTask(interval, action, state, log, cancellationToken);
+            return new CronScheduledTask(interval, action, state, log is null ? null : log.LogWarning, cancellationToken);
         }
     }
 }

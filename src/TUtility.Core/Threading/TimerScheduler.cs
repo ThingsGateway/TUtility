@@ -1,7 +1,4 @@
-﻿using TouchSocket.Core;
-
-using TUtility.Log;
-using TUtility.PooledAwait;
+﻿using TUtility.PooledAwait;
 
 namespace TUtility;
 
@@ -107,7 +104,7 @@ public class TimerScheduler : IDisposable
         var ts = Timers?.ToList();
         if (ts?.Count > 0)
         {
-            XTrace.Write($"{Name}Timer.ClearAll [{ts.Count}]", LogLevel.Debug);
+            CoreTrace.Write(TraceEventType.Verbose, $"{Name}Timer.ClearAll [{ts.Count}]");
             foreach (var item in ts)
             {
                 item.Dispose();
@@ -338,7 +335,7 @@ public class TimerScheduler : IDisposable
         catch (Exception ex)
         {
             //span?.SetError(ex, null);
-            XTrace.WriteException(ex);
+            CoreTrace.Write(TraceEventType.Error, error: ex);
         }
         finally
         {
@@ -358,7 +355,7 @@ public class TimerScheduler : IDisposable
         }
         catch (Exception ex)
         {
-            XTrace.WriteException(ex, "Timer execution error");
+            CoreTrace.Write(TraceEventType.Error, "Timer execution error", ex);
         }
     }
 
@@ -396,7 +393,7 @@ public class TimerScheduler : IDisposable
         // 如果用户代码没有拦截错误，则这里拦截，避免出错了都不知道怎么回事
         catch (Exception ex)
         {
-            XTrace.WriteException(ex);
+            CoreTrace.Write(TraceEventType.Error, error: ex);
         }
         finally
         {
@@ -411,7 +408,7 @@ public class TimerScheduler : IDisposable
         if (ms > MaxCost)
         {
             if (!timer.Async && !timer.IsAsyncTask)
-                XTrace.Write($"Task {timer} took too long {ms:n0}ms, consider using async task Async=true", LogLevel.Info);
+                CoreTrace.Write(TraceEventType.Information, $"Task {timer} took too long {ms:n0}ms, consider using async task Async=true");
         }
 
         timer.Timers++;

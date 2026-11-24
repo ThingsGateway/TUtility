@@ -1,8 +1,5 @@
 using System.ComponentModel;
 
-using TouchSocket.Core;
-
-using TUtility.Log;
 using TUtility.StringExtension;
 
 
@@ -95,7 +92,7 @@ public partial class MachineInfo : IDisposable
         }
         catch (Exception ex)
         {
-            if (XTrace.Log.LogLevel <= LogLevel.Debug) XTrace.WriteException(ex);
+            if (CoreTrace.IsEnabled(TraceEventType.Verbose)) CoreTrace.Write(TraceEventType.Error, error: ex);
         }
 
         OSName = OSName?.Trim().TrimInvisible();
@@ -117,7 +114,7 @@ public partial class MachineInfo : IDisposable
         }
         catch (Exception ex)
         {
-            if (XTrace.Log.LogLevel <= LogLevel.Debug) XTrace.WriteException(ex);
+            if (CoreTrace.IsEnabled(TraceEventType.Verbose)) CoreTrace.Write(TraceEventType.Error, error: ex);
         }
     }
 }

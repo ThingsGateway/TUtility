@@ -1,4 +1,6 @@
-﻿using System.Text.Json.Serialization;
+﻿using System.Buffers;
+using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 
 using TUtility.Json.Extension;
 
@@ -126,6 +128,33 @@ public class SystemTextJsonTests
         Assert.Contains("\"First\"", first.ToString());
         Assert.DoesNotContain("\"Second\"", first.ToString());
         Assert.Contains("\"Second\"", second.ToString());
+    }
+
+    /// <summary>写入器归还池后不能继续持有调用方的大缓冲区，两种缩进配置均需解除引用。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WriteSystemTextJson_CompletedWrite_ShouldReleaseCallerBuffer(bool indented)
+    {
+        var service = new SystemTextJsonService();
+        var bufferReference = WriteToTemporaryBuffer(service, indented);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        var retained = bufferReference.TryGetTarget(out _);
+        GC.KeepAlive(service);
+        Assert.False(retained);
+    }
+
+    /// <summary>将缓冲区生命周期限制在独立栈帧内，使弱引用只反映服务是否保留它。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<ArrayBufferWriter<byte>> WriteToTemporaryBuffer(SystemTextJsonService service, bool indented)
+    {
+        var buffer = new ArrayBufferWriter<byte>(1024 * 1024);
+        service.WriteSystemTextJson(buffer, new TestData { Id = 1, Name = "Buffer ownership" }, indented, false);
+        return new WeakReference<ArrayBufferWriter<byte>>(buffer);
     }
 
     #endregion

@@ -1,10 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using System.ComponentModel;
 
-using TouchSocket.Core;
-
-using TUtility.Log;
-
 namespace TUtility.Caching;
 
 /// <summary>缓存键事件参数</summary>
@@ -532,7 +528,7 @@ public class MemoryCache : SafetyDestructionDisposableObject
             }
 
 #pragma warning disable CT0003 // String contains placeholders but is not interpolated
-            XTrace.Write(string.Format("[{0}] full, {1:n0}>{2:n0}, deleted [{3:n0}] items", Name, k, Capacity, toDels.Count), LogLevel.Debug);
+            CoreTrace.Write(TraceEventType.Verbose, string.Format("[{0}] full, {1:n0}>{2:n0}, deleted [{3:n0}] items", Name, k, Capacity, toDels.Count));
 #pragma warning restore CT0003 // String contains placeholders but is not interpolated
         }
 

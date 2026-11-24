@@ -1,6 +1,4 @@
-﻿using TouchSocket.Core;
-
-namespace TUtility;
+﻿namespace TUtility;
 
 /// <summary>
 /// 同步调度任务。
@@ -13,7 +11,8 @@ public class ScheduledSyncTask : SafetyDestructionDisposableObject, IScheduledTa
     private readonly CancellationToken _token;
     private TimerX? _timer;
     private object? _state;
-    private ILog LogMessage;
+    /// <summary>将任务执行异常交给调用方处理。</summary>
+    private readonly Action<Exception>? _onError;
     /// <summary>执行周期</summary>
     public Int32 Period => _timer?.Period ?? 0;
     /// <summary>是否启用</summary>
@@ -25,12 +24,12 @@ public class ScheduledSyncTask : SafetyDestructionDisposableObject, IScheduledTa
     /// <param name="interval">间隔时间（毫秒）。</param>
     /// <param name="taskFunc">任务函数。</param>
     /// <param name="state">状态对象。</param>
-    /// <param name="log">日志接口。</param>
+    /// <param name="onError">任务执行异常回调。</param>
     /// <param name="token">取消令牌。</param>
-    public ScheduledSyncTask(int interval, Action<object?, CancellationToken> taskFunc, object? state, ILog log, CancellationToken token)
+    public ScheduledSyncTask(int interval, Action<object?, CancellationToken> taskFunc, object? state, Action<Exception>? onError, CancellationToken token)
     {
         IntervalMS = interval;
-        LogMessage = log;
+        _onError = onError;
         _state = state;
         _taskAction = taskFunc;
         _token = token;
@@ -73,7 +72,7 @@ public class ScheduledSyncTask : SafetyDestructionDisposableObject, IScheduledTa
         }
         catch (Exception ex)
         {
-            LogMessage?.LogWarning(ex);
+            _onError?.Invoke(ex);
         }
 
     }

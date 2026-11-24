@@ -13,6 +13,6 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
-    <ProjectReference Include="../../src/TUtility/TUtility.csproj" />
+    <ProjectReference Include="../../src/TUtility.Core/TUtility.Core.csproj" />
   </ItemGroup>
 </Project>

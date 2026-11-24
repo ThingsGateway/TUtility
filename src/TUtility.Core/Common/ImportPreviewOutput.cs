@@ -1,6 +1,6 @@
 ﻿
 
-using TouchSocket.Core;
+using TUtility.Collections;
 
 namespace TUtility;
 
@@ -22,7 +22,7 @@ public class ImportPreviewOutputBase
     /// <summary>
     /// 返回状态
     /// </summary>
-    public ConcurrentList<ImportPreviewResult> Results { get; set; } = new();
+    public SynchronizedList<ImportPreviewResult> Results { get; set; } = new();
 }
 
 /// <summary>

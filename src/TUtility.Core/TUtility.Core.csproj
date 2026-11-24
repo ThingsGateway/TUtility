@@ -1,0 +1,30 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<Import Project="..\..\PackNuget.props" />
+
+	<PropertyGroup>
+		<TargetFrameworks>$(OtherTargetFrameworks);</TargetFrameworks>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<Version>$(TUtilityVersion)</Version>
+		<PackageDescription>.NET 基础工具库，提供缓存与对象池、定时调度、机器信息、JSON 序列化、安全算法和雪花 ID 等通用功能。</PackageDescription>
+
+		<NoWarn> $(NoWarn); CA5401; </NoWarn>
+	</PropertyGroup>
+	<PropertyGroup>
+		<EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+	</PropertyGroup>
+	<ItemGroup>
+		<EmbeddedResource Include="Localization\*.json" />
+	</ItemGroup>
+
+
+	<ItemGroup Condition="($([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0')) OR $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))) AND  '$(DisablePerfAnalyzer)' != 'true'">
+		<ProjectReference Include="..\..\analyzer\TUtility.Analyzer\TUtility.Analyzer.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="TUtility, PublicKey=0024000004800000940000000602000000240000525341310004000001000100898d555562a10c953216440b831392542b28ef2fa7e6bedf59912b27c716aa59e50b4e476beca1a9d53bb997a23b1693bb84cab82673f07392a8946de9daaa96af014b41d80c5d9540440422dd833e084d070a9ed3d520e68889080ae6adaa90a6b2f35601c9b8921b71b81c1352bba54e0320d376826af39555b7c44e6961bd" />
+		<InternalsVisibleTo Include="TUtility.Test, PublicKey=0024000004800000940000000602000000240000525341310004000001000100898d555562a10c953216440b831392542b28ef2fa7e6bedf59912b27c716aa59e50b4e476beca1a9d53bb997a23b1693bb84cab82673f07392a8946de9daaa96af014b41d80c5d9540440422dd833e084d070a9ed3d520e68889080ae6adaa90a6b2f35601c9b8921b71b81c1352bba54e0320d376826af39555b7c44e6961bd" />
+	</ItemGroup>
+
+</Project>

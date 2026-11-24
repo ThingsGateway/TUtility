@@ -1,7 +1,6 @@
 ﻿
 using System.IO.Compression;
 
-using TUtility.Log;
 using TUtility.StringExtension;
 
 namespace TUtility.Extension;
@@ -116,7 +115,7 @@ public static class PathHelper
                 var rs = item.AsDirectory().CopyToIfNewer(cur, exts, allSub);
                 if (rs?.Length > 0) list.AddRange(rs);
             }
-            catch (Exception ex) { XTrace.WriteException(ex, "copy new file error"); }
+            catch (Exception ex) { CoreTrace.Write(TraceEventType.Error, "copy new file error", ex); }
         }
 
         return list.ToArray();

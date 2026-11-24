@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/TUtility.App/TUtility.App.csproj" />
+    <Project Path="src/TUtility.Core/TUtility.Core.csproj" />
     <Project Path="src/TUtility/TUtility.csproj" />
   </Folder>
   <Folder Name="/test/">
@@ -20,7 +21,6 @@
     <File Path=".gitignore" />
     <File Path="Directory.Build.props" />
     <File Path="Directory.Build.targets" />
-    <File Path="NuGet.Config" />
     <File Path="PackNuget.props" />
     <File Path="README.md" />
   </Folder>
