@@ -14,6 +14,8 @@ TGateway 生态的通用基础设施、应用启动约定和编译期工具。
 
 </div>
 
+开发手册：[中文](https://common.thingsgateway.cn/docs/utility/) · [English](https://common.thingsgateway.cn/en/docs/utility/) · [快速开始](https://common.thingsgateway.cn/docs/utility/quickstart/) · [API 参考](https://common.thingsgateway.cn/docs/utility/reference/)。
+
 ## 项目简介
 
 TUtility 面向高并发、低分配和 AOT 场景。通用功能放在 `TUtility.Core`；`TUtility` 引用 Core，提供日志、ByteBlock 集成与操作结果模型。应用宿主相关能力独立放在 `TUtility.App`，分析器和源生成器也以单独包发布。
@@ -106,8 +108,8 @@ Release 构建会生成 NuGet 包并输出到上级 `nupkgs` 目录。
 
 ## 相关资源
 
-- 官方文档：https://runtime.thingsgateway.cn/
-- Gitee：https://gitee.com/ThingsGateway/ThingsGateway
+- 官方文档：https://common.thingsgateway.cn/docs/utility/
+- Gitee：https://gitee.com/ThingsGateway/TUtility
 - GitHub：https://github.com/kimdiego2098/ThingsGateway
 - QQ 群：605534569
 
