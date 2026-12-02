@@ -88,6 +88,7 @@ public class SystemTextJsonService
 
     /// <summary>
     /// 设置 JSON 序列化选项。
+    /// <para>遵循宿主的反射开关；关闭反射且未提供解析器时使用基础静态合同，使选项仍可冻结。</para>
     /// </summary>
     /// <param name="options">JSON 序列化选项。</param>
     [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "<Pending>")]
@@ -98,8 +99,10 @@ public class SystemTextJsonService
         options.PropertyNameCaseInsensitive = true;
         options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
         options.NumberHandling = JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.AllowNamedFloatingPointLiterals;
-        // 添加默认反射 resolver（fallback）
-        options.TypeInfoResolverChain.Add(new DefaultJsonTypeInfoResolver());
+        if (JsonSerializer.IsReflectionEnabledByDefault)
+            options.TypeInfoResolverChain.Add(new DefaultJsonTypeInfoResolver());
+        else
+            options.TypeInfoResolver ??= FoundationJsonSerializerContext.Default;
 
         AddConverter<SystemTextJsonLocalTimeConverter>(options, static () => new SystemTextJsonLocalTimeConverter());
 
@@ -326,6 +329,7 @@ public class SystemTextJsonService
     }
     /// <summary>
     /// 反序列化 JSON 元素。
+    /// <para>未指定选项时沿用默认服务的生成合同、命名和数值规则。</para>
     /// </summary>
     /// <param name="sequence">JSON 元素。</param>
     /// <param name="options">序列化选项。</param>
@@ -335,7 +339,7 @@ public class SystemTextJsonService
     public static T FromSystemTextJsonString<T>(ReadOnlySequence<byte> sequence, JsonSerializerOptions? options = null)
     {
         var reader = new Utf8JsonReader(sequence);
-        return JsonSerializer.Deserialize<T>(ref reader, options);
+        return JsonSerializer.Deserialize<T>(ref reader, options ?? Default.JsonSerializerOptions);
     }
     /// <summary>
     /// 反序列化
@@ -367,6 +371,7 @@ public class SystemTextJsonService
     }
     /// <summary>
     /// 反序列化 JSON 元素。
+    /// <para>未指定选项时沿用默认服务的生成合同、命名和数值规则。</para>
     /// </summary>
     /// <param name="reader">JSON 元素。</param>
     /// <param name="options">序列化选项。</param>
@@ -375,10 +380,11 @@ public class SystemTextJsonService
     [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling.", Justification = "<Pending>")]
     public static T FromSystemTextJsonString<T>(Utf8JsonReader reader, JsonSerializerOptions? options = null)
     {
-        return JsonSerializer.Deserialize<T>(ref reader, options);
+        return JsonSerializer.Deserialize<T>(ref reader, options ?? Default.JsonSerializerOptions);
     }
     /// <summary>
     /// 反序列化 JSON 元素。
+    /// <para>未指定选项时沿用默认服务的生成合同、命名和数值规则。</para>
     /// </summary>
     /// <param name="reader">JSON 元素。</param>
     /// <param name="type">目标类型。</param>
@@ -388,7 +394,7 @@ public class SystemTextJsonService
     [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling.", Justification = "<Pending>")]
     public static object FromSystemTextJsonString(Utf8JsonReader reader, Type type, JsonSerializerOptions? options = null)
     {
-        return JsonSerializer.Deserialize(ref reader, type, options);
+        return JsonSerializer.Deserialize(ref reader, type, options ?? Default.JsonSerializerOptions);
     }
     /// <summary>
     /// 反序列化

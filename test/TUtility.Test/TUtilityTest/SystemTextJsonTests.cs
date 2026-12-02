@@ -184,6 +184,96 @@ public class SystemTextJsonTests
 
     #region SystemTextJsonService GetOptions
 
+    /// <summary>反射关闭时基础标量仍可编码，未声明合同不得由通用反射解析器补齐。</summary>
+    [Fact]
+    public void SetOptions_ReflectionPolicy_RestrictsUnknownContracts()
+    {
+        var options = new System.Text.Json.JsonSerializerOptions();
+        SystemTextJsonService.SetOptions(options);
+        options.MakeReadOnly();
+
+        Assert.Equal("42", System.Text.Json.JsonSerializer.Serialize(42, options));
+        Assert.Equal(42, System.Text.Json.JsonSerializer.Deserialize<int>("\"42\"", options));
+        var version = new Version(1, 2, 3);
+        if (System.Text.Json.JsonSerializer.IsReflectionEnabledByDefault)
+        {
+            Assert.Equal("\"1.2.3\"", System.Text.Json.JsonSerializer.Serialize(version, options));
+            Assert.Equal(version, System.Text.Json.JsonSerializer.Deserialize<Version>("\"1.2.3\"", options));
+        }
+        else
+        {
+            Assert.Throws<NotSupportedException>(() => System.Text.Json.JsonSerializer.Serialize(version, options));
+            Assert.Throws<NotSupportedException>(() => System.Text.Json.JsonSerializer.Deserialize<Version>("\"1.2.3\"", options));
+        }
+    }
+
+    /// <summary>宿主显式提供的生成合同优先于基础默认值，字段命名与往返内容保持一致。</summary>
+    [Fact]
+    public void SetOptions_ExplicitGeneratedContract_RoundTrips()
+    {
+        var options = new System.Text.Json.JsonSerializerOptions { TypeInfoResolver = TestJsonSerializerContext.Default };
+        SystemTextJsonService.SetOptions(options);
+        Assert.Same(TestJsonSerializerContext.Default, options.TypeInfoResolverChain[0]);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(new TestData { Id = 73, Name = "静态合同" }, options);
+        Assert.Equal("{\"id\":73,\"name\":\"静态合同\"}", json);
+        var restored = System.Text.Json.JsonSerializer.Deserialize<TestData>(json, options);
+        Assert.NotNull(restored);
+        Assert.Equal(73, restored.Id);
+        Assert.Equal("静态合同", restored.Name);
+    }
+
+    /// <summary>所有 UTF-8 读取入口均使用已注册的生成合同和字符串数字规则，并保留显式选项的严格校验。</summary>
+    [Theory]
+    [InlineData("sequence-generic", false)]
+    [InlineData("sequence-type", false)]
+    [InlineData("span-generic", false)]
+    [InlineData("reader-generic", false)]
+    [InlineData("reader-type", false)]
+    [InlineData("sequence-generic", true)]
+    [InlineData("sequence-type", true)]
+    [InlineData("span-generic", true)]
+    [InlineData("reader-generic", true)]
+    [InlineData("reader-type", true)]
+    public void FromSystemTextJsonString_Utf8Inputs_RespectConfiguredOptions(string entryPoint, bool explicitOptions)
+    {
+        var payload = """{"id":"73","name":"静态合同"}"""u8.ToArray();
+        var options = explicitOptions
+            ? new System.Text.Json.JsonSerializerOptions
+            {
+                TypeInfoResolver = TestJsonSerializerContext.Default,
+                PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase
+            }
+            : null;
+
+        if (explicitOptions)
+        {
+            Assert.Throws<System.Text.Json.JsonException>(() => ReadUtf8TestData(entryPoint, payload, options));
+            return;
+        }
+
+        var restored = ReadUtf8TestData(entryPoint, payload, options);
+        Assert.NotNull(restored);
+        Assert.Equal(73, restored.Id);
+        Assert.Equal("静态合同", restored.Name);
+    }
+
+    /// <summary>通过真实公开重载读取同一份 UTF-8 输入，保持 reader 位于测试栈帧内。</summary>
+    private static TestData? ReadUtf8TestData(string entryPoint, byte[] payload, System.Text.Json.JsonSerializerOptions? options)
+    {
+        var sequence = new ReadOnlySequence<byte>(payload);
+        var reader = new System.Text.Json.Utf8JsonReader(payload);
+        return entryPoint switch
+        {
+            "sequence-generic" => sequence.FromSystemTextJsonString<TestData>(options),
+            "sequence-type" => (TestData?)sequence.FromSystemTextJsonString(typeof(TestData), options),
+            "span-generic" => ((ReadOnlySpan<byte>)payload).FromSystemTextJsonString<TestData>(options),
+            "reader-generic" => reader.FromSystemTextJsonString<TestData>(options),
+            "reader-type" => (TestData?)reader.FromSystemTextJsonString(typeof(TestData), options),
+            _ => throw new ArgumentOutOfRangeException(nameof(entryPoint))
+        };
+    }
+
     [Fact]
     public void GetOptions_SameParams_ShouldReturnIsolatedInstances()
     {
