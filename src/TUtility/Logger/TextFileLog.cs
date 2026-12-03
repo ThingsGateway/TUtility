@@ -26,6 +26,27 @@ public class TextFileLog : Logger
     /// <summary>单条记录的 UTF-8 字节上限，正数启用截断，0 不限制单条长度。</summary>
     public int MaxEntryBytes { get; set; }
 
+    /// <summary>待写条数预算，必须为正数；调低后保留已有待办，降到新预算前拒绝新日志。</summary>
+    public int QueueCapacity
+    {
+        get => _queueCapacity;
+        set
+        {
+            if (value <= 0)
+                throw new ArgumentOutOfRangeException(nameof(value), "Log queue capacity must be positive.");
+            _queueCapacity = value;
+        }
+    }
+
+    /// <summary>独立实例的正数容量，允许宿主按现有配置方式设置。</summary>
+    private volatile int _queueCapacity = 16384;
+
+    /// <summary>尚未取出写入的条数，包含生产者已预占但尚未发布的日志。</summary>
+    public int PendingCount => _logCount;
+
+    /// <summary>因队列满载而拒绝的新日志累计条数。</summary>
+    public long DroppedCount => Interlocked.Read(ref _droppedCount);
+
     /// <summary>
     /// 缓存字典的键。每个目录的日志实例应该只有一个
     /// </summary>
@@ -52,6 +73,7 @@ public class TextFileLog : Logger
         _isFile = isfile;
 
         var set = LoggerOptions.Current;
+        QueueCapacity = set.LogQueueCapacity;
         if (!fileFormat.IsNullOrEmpty())
             FileFormat = fileFormat;
         else
@@ -252,6 +274,8 @@ public class TextFileLog : Logger
     private readonly TimerX _WriteTimer;
     private readonly UltraMpscQueue<String> _Logs = new();
     private volatile Int32 _logCount;
+    /// <summary>记录满载拒绝次数，避免再向已满的日志队列写诊断。</summary>
+    private long _droppedCount;
     /// <summary>写入、轮转与关闭共享同一临界区，避免定时器关闭正在使用的文件。</summary>
     private readonly object _writeSyncRoot = new();
     private DateTime _NextClose;
@@ -482,19 +506,38 @@ public class TextFileLog : Logger
     {
         if (_Timer.Disposed) return false;
 
-        if (_logCount > 1024 * 16) return false;
+        if (_logCount >= QueueCapacity)
+        {
+            Interlocked.Increment(ref _droppedCount);
+            return false;
+        }
         return true;
     }
 
     /// <summary>
-    /// 推入日志队列
+    /// 原子预占容量后发布；停止期间不再接纳格式化中的旧调用，交错发布复用一次最终排空且不向业务抛出文件异常。
     /// </summary>
     /// <param name="data"></param>
     protected void Enqueue(string data)
     {
-
+        while (true)
+        {
+            if (_Timer.Disposed) return;
+            var count = _logCount;
+            if (count >= QueueCapacity)
+            {
+                Interlocked.Increment(ref _droppedCount);
+                return;
+            }
+            if (Interlocked.CompareExchange(ref _logCount, count + 1, count) == count)
+                break;
+        }
         _Logs.Enqueue(data);
-        Interlocked.Increment(ref _logCount);
+        if (_Timer.Disposed)
+        {
+            try { WriteAndClose(DateTime.MinValue); }
+            catch { }
+        }
     }
 
     #endregion

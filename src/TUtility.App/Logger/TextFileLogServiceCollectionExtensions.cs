@@ -16,6 +16,8 @@ public static class TextFileLogServiceCollectionExtensions
         var options = configuration.GetSection("LoggerOptions").Get<LoggerOptions>() ?? new LoggerOptions();
         if (options.LogFileMaxMegabytes <= 0 || options.LogFileBackups <= 0)
             throw new ArgumentException("LoggerOptions requires positive LogFileMaxMegabytes and LogFileBackups.", nameof(configuration));
+        if (options.LogQueueCapacity <= 0)
+            throw new ArgumentException("LoggerOptions requires positive LogQueueCapacity.", nameof(configuration));
         if (string.IsNullOrWhiteSpace(options.LogPath) || string.IsNullOrWhiteSpace(options.LogFileFormat))
             throw new ArgumentException("LoggerOptions requires LogPath and LogFileFormat.", nameof(configuration));
 
@@ -25,6 +27,7 @@ public static class TextFileLogServiceCollectionExtensions
             var log = TextFileLog.Create(directory, options.LogFileFormat);
             log.MaxMegabytes = options.LogFileMaxMegabytes;
             log.Backups = options.LogFileBackups;
+            log.QueueCapacity = options.LogQueueCapacity;
             log.MaxEntryBytes = 96 * 1024;
             log.LogLevel = options.LogLevel;
             log.DateTimeFormat = "O";

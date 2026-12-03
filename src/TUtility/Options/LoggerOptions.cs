@@ -40,6 +40,10 @@ public class LoggerOptions
     [Description("日志文件备份。超过备份数后，最旧的文件将被删除，网络安全法要求至少保存6个月日志，默认50，0表示不限制个数")]
     public Int32 LogFileBackups { get; set; } = 10;
 
+    /// <summary>每个文本文件日志实例的待写条数上限，默认16384，必须为正数；满载拒绝新日志并累计丢弃数。</summary>
+    [Description("每个文本文件日志实例的待写条数上限，默认16384，必须为正数；满载拒绝新日志并累计丢弃数")]
+    public Int32 LogQueueCapacity { get; set; } = 16384;
+
     /// <summary>日志文件格式。默认{0:yyyy_MM_dd}.log，支持日志等级如 {1}_{0:yyyy_MM_dd}.log</summary>
 #pragma warning disable CT0003 // String contains placeholders but is not interpolated
     [Description("日志文件格式。默认{0:yyyy_MM_dd}.log，支持日志等级如 {1}_{0:yyyy_MM_dd}.log")]
