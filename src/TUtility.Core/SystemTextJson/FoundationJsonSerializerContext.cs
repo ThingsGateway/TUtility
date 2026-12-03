@@ -113,4 +113,12 @@ using System.Text.Json.Serialization;
 [JsonSerializable(typeof(JsonNode))]
 public partial class FoundationJsonSerializerContext : JsonSerializerContext
 {
+    /// <summary>为默认上下文设置中文直出编码，保留基础标量和集合的静态类型合同。</summary>
+    static FoundationJsonSerializerContext()
+    {
+        Default = new(new JsonSerializerOptions(Default.Options)
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        });
+    }
 }
