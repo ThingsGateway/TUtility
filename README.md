@@ -8,7 +8,7 @@
 
 [![License](https://img.shields.io/badge/license-Apache%202-4EB1BA.svg)](https://www.apache.org/licenses/LICENSE-2.0.html)
 [![NuGet](https://img.shields.io/nuget/v/TUtility.svg)](https://www.nuget.org/packages/TUtility)
-[![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%2010.0-blue.svg)](https://dotnet.microsoft.com/)
+[![.NET](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-blue.svg)](https://dotnet.microsoft.com/)
 
 TGateway 生态的通用基础设施、应用启动约定和编译期工具。
 
@@ -19,18 +19,6 @@ TGateway 生态的通用基础设施、应用启动约定和编译期工具。
 ## 项目简介
 
 TUtility 面向高并发、低分配和 AOT 场景。通用功能放在 `TUtility.Core`；`TUtility` 引用 Core，提供日志、ByteBlock 集成与操作结果模型。应用宿主相关能力独立放在 `TUtility.App`，分析器和源生成器也以单独包发布。
-
-## 项目组成
-
-| 模块 | 路径 | 说明 |
-| --- | --- | --- |
-| `TUtility.Core` | `src/TUtility.Core` | 通用类型、集合、缓存、异步原语、调度、机器信息和 JSON |
-| `TUtility` | `src/TUtility` | 引用 Core，提供日志、ByteBlock 集成、`IOperResult` 和操作结果实现 |
-| `TUtility.App` | `src/TUtility.App` | 模块化启动、配置加载、托管服务与应用选项 |
-| `TUtility.Analyzer` | `analyzer/TUtility.Analyzer` | 编译期代码质量和性能诊断 |
-| `TUtility.Generator` | `analyzer/TUtility.Generator` | `AppStartup` 编译期发现与启动代码生成 |
-| 自动化测试 | `test/TUtility.Test` | 核心集合、并发、安全、转换和调度测试 |
-| 性能测试 | `benchmark/TUtility.Benchmark` | BenchmarkDotNet 基准项目 |
 
 ## 核心能力
 
@@ -46,6 +34,8 @@ TUtility 面向高并发、低分配和 AOT 场景。通用功能放在 `TUtilit
 
 ## 安装
 
+当前源码目标为 .NET 10 / 11。按需要选择包，无需为了通用工具引入应用宿主：
+
 只使用核心工具：
 
 ```bash
@@ -58,7 +48,7 @@ dotnet add package TUtility.Core
 dotnet add package TUtility
 ```
 
-`TExcel` 和 `TORM` 的工具库依赖为 `TUtility.Core`。原有命名空间保持不变；`Runtime.TickCount64`、缓存、对象池和定时调度均可独立使用。
+`TExcel` 和 `TORM` 的工具库依赖为 `TUtility.Core`。通用工具的命名空间为 `TUtility`；`Runtime.TickCount64`、缓存、对象池和定时调度均可独立使用。
 
 需要模块化应用启动和配置能力：
 
@@ -72,6 +62,18 @@ dotnet add package TUtility.Generator
 ```bash
 dotnet add package TUtility.Analyzer
 ```
+
+## 项目组成
+
+| 模块 | 路径 | 说明 |
+| --- | --- | --- |
+| `TUtility.Core` | `src/TUtility.Core` | 通用类型、集合、缓存、异步原语、调度、机器信息和 JSON |
+| `TUtility` | `src/TUtility` | 引用 Core，提供日志、ByteBlock 集成、`IOperResult` 和操作结果实现 |
+| `TUtility.App` | `src/TUtility.App` | 模块化启动、配置加载、托管服务与应用选项 |
+| `TUtility.Analyzer` | `analyzer/TUtility.Analyzer` | 编译期代码质量和性能诊断 |
+| `TUtility.Generator` | `analyzer/TUtility.Generator` | `AppStartup` 编译期发现与启动代码生成 |
+| 自动化测试 | `test/TUtility.Test` | 核心集合、并发、安全、转换和调度测试 |
+| 性能测试 | `benchmark/TUtility.Benchmark` | BenchmarkDotNet 基准项目 |
 
 ## 项目结构
 
@@ -92,10 +94,11 @@ TUtility/
 
 ## 构建与测试
 
+在本仓库根目录执行。完整多目标构建需要 .NET 11 SDK；以下命令将目标限定为 .NET 10，可使用 .NET 10 SDK：
+
 ```bash
-dotnet restore TUtility.slnx
-dotnet build TUtility.slnx -c Release
-dotnet test test/TUtility.Test/TUtility.Test.csproj -c Release
+dotnet build TUtility.slnx -c Release -p:OtherTargetFrameworks=net10.0
+dotnet test test/TUtility.Test/TUtility.Test.csproj -c Release -p:OtherTargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
 ```
 
 Release 构建会生成 NuGet 包并输出到上级 `nupkgs` 目录。
