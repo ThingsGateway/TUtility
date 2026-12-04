@@ -422,6 +422,8 @@ public class TextFileLog : Logger
             }
         }
     }
+    /// <summary>将当前待写日志刷新到文件，供诊断读取和正常退出使用；不会关闭日志或改变后续写入。</summary>
+    public void Flush() => WriteAndClose(DateTime.MaxValue);
     #endregion
 
     #region 写日志

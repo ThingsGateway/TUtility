@@ -184,6 +184,85 @@ public static class TextFileReader
         return result.AsSpan().ToArray(); // 返回解析结果
     }
 
+    /// <summary>从字节游标向前读取一页日志；单行只分配指定预览长度，超长行仍能继续向前翻页。</summary>
+    /// <param name="file">正在写入或已经关闭的文本日志文件。</param>
+    /// <param name="beforeOffset">上一页返回的起始位置；空值表示文件末尾。</param>
+    /// <param name="lineCount">当前页最多保留的有效记录数。</param>
+    /// <param name="maxLineBytes">每条预览最多解码的字节数，不限制原始日志写入。</param>
+    /// <param name="cancellationToken">停止扫描大行或用户离开页面时取消读取。</param>
+    public static LogFilePage ReadPage(string file, long? beforeOffset = null, int lineCount = 200, int maxLineBytes = 4096, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(lineCount);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxLineBytes, 128);
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.RandomAccess);
+        var length = stream.Length;
+        var cursor = beforeOffset ?? length;
+        if (cursor < 0 || cursor > length) throw new ArgumentOutOfRangeException(nameof(beforeOffset));
+        if (cursor == 0) return new([], 0, length);
+        const int blockSize = 65536;
+        var block = _bytePool.Rent(blockSize);
+        var preview = _bytePool.Rent(maxLineBytes);
+        try
+        {
+            var entries = new List<LogFileEntry>(Math.Min(lineCount, 200));
+            var rowEnd = cursor;
+            stream.Position = cursor - 1;
+            var skipIncompleteTail = stream.ReadByte() != '\n';
+            while (cursor > 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var start = Math.Max(0, cursor - blockSize);
+                stream.Position = start;
+                var read = stream.Read(block, 0, (int)(cursor - start));
+                for (var index = read - 1; index >= 0; index--)
+                {
+                    if (block[index] != '\n') continue;
+                    var delimiter = start + index;
+                    if (skipIncompleteTail) skipIncompleteTail = false;
+                    else if (rowEnd > delimiter + 1)
+                    {
+                        var entry = ReadEntry(stream, delimiter + 1, rowEnd - delimiter - 1, preview, maxLineBytes);
+                        if (entry != null) entries.Add(entry);
+                        if (entries.Count == lineCount) return new(entries.ToArray(), delimiter + 1, length);
+                    }
+                    rowEnd = delimiter;
+                }
+                cursor = start;
+            }
+            if (!skipIncompleteTail && rowEnd > 0)
+            {
+                var entry = ReadEntry(stream, 0, rowEnd, preview, maxLineBytes);
+                if (entry != null) entries.Add(entry);
+            }
+            return new(entries.ToArray(), 0, length);
+        }
+        finally { _bytePool.Return(block); _bytePool.Return(preview); }
+    }
+
+    /// <summary>按原始位置解码一条有界预览，与常规日志读取共用转义解析。</summary>
+    private static LogFileEntry? ReadEntry(FileStream stream, long offset, long length, byte[] buffer, int maximum)
+    {
+        stream.Position = offset;
+        var requested = (int)Math.Min(length, maximum);
+        var count = 0;
+        while (count < requested)
+        {
+            var read = stream.Read(buffer, count, requested - count);
+            if (read == 0) break;
+            count += read;
+        }
+        var truncated = length > count;
+        if (truncated)
+        {
+            var lead = count - 1;
+            while (lead > 0 && (buffer[lead] & 0xC0) == 0x80) lead--;
+            var width = buffer[lead] < 0x80 ? 1 : buffer[lead] < 0xE0 ? 2 : buffer[lead] < 0xF0 ? 3 : 4;
+            if (count - lead < width) count = lead;
+        }
+        var text = Encoding.UTF8.GetString(buffer, 0, count).TrimEnd('\r');
+        return ParseLogLine(text.AsSpan(), out var data) ? new(data, offset, length, truncated) : null;
+    }
+
     private static long InverseReadRow(FileStream fs, long position, out string value, int maxRead = 102400)
     {
         value = string.Empty;
