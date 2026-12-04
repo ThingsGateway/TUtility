@@ -16,7 +16,7 @@ public sealed class TextFileLogCapacityCollection;
 [Collection(nameof(TextFileLogCapacityCollection))]
 public sealed class TextFileLogCapacityTests(ITestOutputHelper output)
 {
-    /// <summary>格式化期间结束日志实例后，旧生产者不能再向已停止队列发布；停止前已有记录仍完整排空。</summary>
+    /// <summary>格式化期间结束日志实例后，旧生产者不能再向已停止队列发布；清理不响应测试取消，确保释放生产者并排空停止前的记录。</summary>
     [Fact]
     public async Task DisposeWhileFormatting_DoesNotLeavePendingAfterStop()
     {
@@ -46,7 +46,7 @@ public sealed class TextFileLogCapacityTests(ITestOutputHelper output)
         finally
         {
             release.Set();
-            await writing.WaitAsync(TimeSpan.FromSeconds(5));
+            await writing.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
             await log.SafeDisposeAsync();
             Directory.Delete(root, true);
         }
