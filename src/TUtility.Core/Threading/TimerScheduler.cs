@@ -143,6 +143,7 @@ public class TimerScheduler : IDisposable
     protected object lockThis = new();
 
     /// <summary>把定时器加入队列</summary>
+    /// <remarks>启动调度线程前准备唤醒事件，保证首次回调收尾期间的重新定时不会丢失通知。</remarks>
     /// <param name="timer"></param>
     /// <exception cref="ArgumentNullException"><paramref name="timer"/> is <c>null</c>.</exception>
     /// <exception cref="ObjectDisposedException"></exception>
@@ -167,6 +168,7 @@ public class TimerScheduler : IDisposable
 
             if (thread == null)
             {
+                _waitForTimer ??= new AutoResetEvent(false);
                 thread = new Thread(Process)
                 {
                     Name = Name == "Default" ? "T" : Name,
@@ -270,7 +272,6 @@ public class TimerScheduler : IDisposable
             catch { }
             // 如果正在销毁，立即退出
             if (_disposing) break;
-            _waitForTimer ??= new AutoResetEvent(false);
             if (_period > 0) _waitForTimer.WaitOne(_period, true);
         }
 

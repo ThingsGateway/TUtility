@@ -2,6 +2,7 @@
 
 namespace TUtility.Test.CommonTest
 {
+    [Collection("Process execution")]
     public class ProcessHelperTests
     {
         [Fact]
