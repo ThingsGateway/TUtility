@@ -368,3 +368,7 @@ FodyWeavers.xsd
 **/.codex-temp/
 **/.manual-facts/
 **/.impeccable/review/
+
+# 本地实施方案、设计和验收资料不进入公共仓库。
+/internal/
+**/.impeccable/
