@@ -17,8 +17,13 @@ public sealed partial class UriValidationAttribute : ValidationAttribute
     /// 可选字段允许空值；以“://”分隔的前缀不限制内容，仅校验其后的地址，不触发域名解析或网络连接。
     /// </summary>
     protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
+        => ValidateEndpoint(value?.ToString());
+
+    /// <summary>直接校验端点文本并返回原始诊断，供不依赖属性扫描的配置入口复用。</summary>
+    /// <param name="uriString">可选的端口、主机端点或含协议前缀的端点文本。</param>
+    /// <returns>合法时为空，否则保留具体端口或地址格式错误。</returns>
+    public static ValidationResult? ValidateEndpoint(string? uriString)
     {
-        var uriString = value?.ToString();
         if (string.IsNullOrWhiteSpace(uriString)) return ValidationResult.Success;
 
         if (DigitsRegex().IsMatch(uriString))
