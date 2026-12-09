@@ -152,6 +152,32 @@ public class QueryableExtensionsTests
 
     #endregion
 
+    /// <summary>筛选后的总数与稳定排序分页一致，完整查询仍保留原排序合同。</summary>
+    [Theory]
+    [InlineData(1, 2, new[] { 6, 5 })]
+    [InlineData(2, 2, new[] { 4, 3 })]
+    [InlineData(3, 2, new int[0])]
+    public void DynamicFilter_PagingPreservesOrderAndFilteredTotal(int current, int size, int[] expected)
+    {
+        var input = new BasePageInput
+        {
+            Current = current,
+            Size = size,
+            SortField = [nameof(TestItem.Id) + " desc"],
+            ConditionalModel = new ConditionalModel
+            {
+                FieldName = nameof(TestItem.Id),
+                FieldValue = System.Text.Json.JsonSerializer.SerializeToElement(2),
+                ConditionalType = ConditionalType.GreaterThan
+            }
+        };
+        var data = CreateTestData(6);
+        var page = data.GetDynamicFilter(input).ToPagedList(input);
+        Assert.Equal(4, page.Total);
+        Assert.Equal(expected, page.Records.Select(static item => item.Id));
+        Assert.Equal(new[] { 6, 5, 4, 3 }, data.GetDynamicQueryable(input).Select(static item => item.Id));
+    }
+
     #region BasePageInput Defaults
 
     [Fact]

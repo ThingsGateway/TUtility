@@ -28,9 +28,9 @@ public class StringOrdinalIgnoreCaseEqualityComparerTests
     }
 
     [Fact]
-    public void Equals_NullAndNull_ShouldReturnFalse()
+    public void Equals_NullAndNull_ShouldReturnTrue()
     {
-        Assert.False(_comparer.Equals(null, null));
+        Assert.True(_comparer.Equals(null, null));
     }
 
     [Fact]
@@ -46,6 +46,25 @@ public class StringOrdinalIgnoreCaseEqualityComparerTests
     }
 
     #endregion
+
+    /// <summary>区域性变化不能使序号忽略大小写相等的键进入不同哈希桶。</summary>
+    [Fact]
+    public void Dictionary_TurkishCulture_ShouldResolveOrdinalEquivalentKeys()
+    {
+        var original = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+            var dictionary = new Dictionary<string, int>(_comparer) { ["file"] = 7 };
+            Assert.Equal(7, dictionary["FILE"]);
+            Assert.Equal(_comparer.GetHashCode("file"), _comparer.GetHashCode("FILE"));
+            Assert.False(_comparer.Equals("file", "fıle"));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = original;
+        }
+    }
 
     #region GetHashCode
 

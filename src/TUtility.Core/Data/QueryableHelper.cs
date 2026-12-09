@@ -20,7 +20,13 @@ namespace TUtility
         {
             if (input == null)
                 return query;
-            return query.Sort(input.SortField).WhereIF(input.ConditionalModel != null, input.ConditionalModel?.GetFilterFunc<T>()!);
+            return query.Sort(input.SortField).GetDynamicFilter(input);
+        }
+
+        /// <summary>只应用动态筛选，排序由随后调用的分页器统一执行。</summary>
+        public static IEnumerable<T> GetDynamicFilter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(this IEnumerable<T> query, BaseInput input) where T : class
+        {
+            return input == null ? query : query.WhereIF(input.ConditionalModel != null, input.ConditionalModel?.GetFilterFunc<T>()!);
         }
     }
 }

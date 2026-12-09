@@ -18,7 +18,7 @@ public sealed class StringOrdinalIgnoreCaseEqualityComparer : EqualityComparer<s
     /// <returns>如果相等则为 true；否则为 false。</returns>
     public override bool Equals(string? x, string? y)
     {
-        return x?.Equals(y, StringComparison.OrdinalIgnoreCase) == true;
+        return StringComparer.OrdinalIgnoreCase.Equals(x, y);
     }
 
     /// <summary>
@@ -28,6 +28,6 @@ public sealed class StringOrdinalIgnoreCaseEqualityComparer : EqualityComparer<s
     /// <returns>哈希码。</returns>
     public override int GetHashCode([DisallowNull] string obj)
     {
-        return obj?.ToUpper().GetHashCode() ?? 0;
+        return obj == null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(obj);
     }
 }
