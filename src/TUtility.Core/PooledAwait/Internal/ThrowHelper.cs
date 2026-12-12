@@ -28,8 +28,5 @@ namespace TUtility.PooledAwait.Internal
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void ThrowArgumentNullException(string paramName) => throw new ArgumentNullException(paramName);
 
-        [DoesNotReturn]
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static void ThrowTaskCanceledException() => throw new TaskCanceledException();
     }
 }

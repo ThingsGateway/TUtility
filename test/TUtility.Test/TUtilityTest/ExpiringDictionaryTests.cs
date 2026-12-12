@@ -5,10 +5,14 @@ namespace TUtility.Test.CommonTest;
 public class ExpiringDictionaryTests : IDisposable
 {
     private readonly ExpiringDictionary<string, int> _dict;
+    /// <summary>记录真实缓存热路径的分配、GC和耗时，便于同负载核对成本。</summary>
+    private readonly ITestOutputHelper _output;
 
-    public ExpiringDictionaryTests()
+    /// <summary>每个用例拥有独立缓存，并使用测试输出保存成本观测。</summary>
+    public ExpiringDictionaryTests(ITestOutputHelper output)
     {
         _dict = new ExpiringDictionary<string, int>(expire: 60);
+        _output = output;
     }
 
     public void Dispose()
@@ -17,6 +21,25 @@ public class ExpiringDictionaryTests : IDisposable
     }
 
     #region TryAdd / TryGetValue
+
+    /// <summary>单条有效期覆盖字典默认值，后续更新可缩短期限；不自动过期的条目同样可再次设置有限期限。</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public async Task Set_ExplicitExpirationOverridesDefaultAndUpdatesExistingEntry(int expire)
+    {
+        using var cache = new ExpiringDictionary<string, long>(expire: 1);
+        cache.Set("alarm", 1, expire);
+        await Task.Delay(1200, TestContext.Current.CancellationToken);
+        Assert.True(cache.TryGetValue("alarm", out var first));
+        Assert.Equal(1, first);
+
+        cache.Set("alarm", 2, 1);
+        Assert.True(cache.TryGetValue("alarm", out var second));
+        Assert.Equal(2, second);
+        await Task.Delay(1200, TestContext.Current.CancellationToken);
+        Assert.False(cache.TryGetValue("alarm", out _));
+    }
 
     /// <summary>工厂命中不得为尚未需要的缺测协调分配闭包，覆盖有键和无参两个同步入口。</summary>
     [Theory]
@@ -170,6 +193,34 @@ public class ExpiringDictionaryTests : IDisposable
         Assert.InRange(allocated, 0, 1024);
         Assert.True(dict.TryGetValue("key", out var value));
         Assert.Equal(9999, value);
+    }
+
+    /// <summary>报警使用的二元键与单条有效期复用已有条目，十万次读写保持值正确且没有逐次托管分配。</summary>
+    [Fact]
+    public void Set_ExplicitExpirationTupleKeyReportsAllocationAndCollections()
+    {
+        using var cache = new ExpiringDictionary<(string DeviceName, string VariableName), long>();
+        var key = (DeviceName: "a_b", VariableName: "c");
+        for (var index = 0; index < 1000; index++) cache.Set(key, index, 2147484);
+        var gen0 = GC.CollectionCount(0);
+        var gen1 = GC.CollectionCount(1);
+        var gen2 = GC.CollectionCount(2);
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        long sum = 0;
+        const int iterations = 100000;
+        for (var index = 0; index < iterations; index++)
+        {
+            cache.Set(key, index, 2147484);
+            Assert.True(cache.TryGetValue(key, out var value));
+            sum += value;
+        }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+
+        Assert.Equal(4999950000, sum);
+        Assert.InRange(allocated, 0, 1024);
+        _output.WriteLine($"iterations={iterations}, allocatedBytes={allocated}, gen0={GC.CollectionCount(0) - gen0}, gen1={GC.CollectionCount(1) - gen1}, gen2={GC.CollectionCount(2) - gen2}, elapsedMs={elapsed.TotalMilliseconds:F3}");
     }
 
     /// <summary>替换值的释放允许另一线程重新写入字典，防止用户释放逻辑与字典写入锁互相等待。</summary>

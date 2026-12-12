@@ -11,7 +11,11 @@ namespace System.Collections.Concurrent
     internal abstract class DictionaryImpl<TKey, TValue>
         : DictionaryImpl
     {
-        private readonly bool _valueIsValueType = typeof(TValue).IsValueType;
+        /// <summary>每种值类型只计算一次空值能力，供存储转换和写入校验复用。</summary>
+        internal static readonly bool ValueCanBeNull = default(TValue) is null;
+
+        /// <summary>区分引用值与可空结构值的还原方式，避免每张内部表重复保存类型信息。</summary>
+        private static readonly bool _valueIsValueType = typeof(TValue).IsValueType;
 
         internal IEqualityComparer<TKey> _keyComparer;
 
@@ -58,11 +62,24 @@ namespace System.Collections.Concurrent
             }
         }
 
+        /// <summary>将非可空结构值存入可更新包装，引用及可空值沿用原始对象和空值哨兵。</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        protected TValue FromObjectValue(object obj)
+        internal static object ToObjectValue(TValue value)
+        {
+            if (!ValueCanBeNull)
+            {
+                return new Boxed<TValue>(value);
+            }
+
+            return (object)value ?? NULLVALUE;
+        }
+
+        /// <summary>统一还原公开读取与内部快照的值，保留可空值和空值哨兵的表示。</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static TValue FromObjectValue(object obj)
         {
             // regular value type
-            if (default(TValue) != null)
+            if (!ValueCanBeNull)
             {
                 return Unsafe.As<Boxed<TValue>>(obj).Value;
             }

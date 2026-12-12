@@ -83,7 +83,7 @@ namespace TUtility.PooledAwait.MethodBuilders
 #pragma warning disable CA1822 // 将成员标记为 static
         public void Start<TStateMachine>(ref TStateMachine stateMachine)
 #pragma warning restore CA1822 // 将成员标记为 static
-            where TStateMachine : IAsyncStateMachine => stateMachine.MoveNext();
+            where TStateMachine : IAsyncStateMachine => AsyncTaskMethodBuilder.Create().Start(ref stateMachine);
 
         public static bool operator ==(FireAndForgetMethodBuilder left, FireAndForgetMethodBuilder right)
         {

@@ -24,7 +24,8 @@ public class TimerScheduler : IDisposable
 #endif
 
     }
-    internal static void Init()
+    /// <summary>触发调度器的静态初始化，应用日志接入前可显式准备线程池配置。</summary>
+    public static void Init()
     {
     }
     #region 静态

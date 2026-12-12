@@ -49,7 +49,10 @@ namespace TUtility.PooledAwait.MethodBuilders
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void SetException(Exception exception)
         {
-            _source.TrySetException(exception);
+            if (exception is OperationCanceledException canceled)
+                _source.TrySetCanceled(canceled);
+            else
+                _source.TrySetException(exception);
             _exception = exception;
         }
 
@@ -68,8 +71,7 @@ namespace TUtility.PooledAwait.MethodBuilders
             {
                 SystemTask task;
                 if (!_source.IsNull) task = _source.Task;
-                else if (_exception is OperationCanceledException) task = TaskUtils.TaskFactory<Nothing>.Canceled;
-                else if (_exception != null) task = TaskUtils.FromException(_exception);
+                else if (_exception != null) task = TaskUtils.FromMethodException<Nothing>(_exception);
                 else task = TaskUtils.CompletedTask;
                 return new PooledTask(task);
             }
@@ -105,7 +107,7 @@ namespace TUtility.PooledAwait.MethodBuilders
 #pragma warning disable CA1822 // 将成员标记为 static
         public void Start<TStateMachine>(ref TStateMachine stateMachine)
 #pragma warning restore CA1822 // 将成员标记为 static
-            where TStateMachine : IAsyncStateMachine => stateMachine.MoveNext();
+            where TStateMachine : IAsyncStateMachine => AsyncTaskMethodBuilder.Create().Start(ref stateMachine);
 
         public static bool operator ==(PooledTaskMethodBuilder left, PooledTaskMethodBuilder right)
         {

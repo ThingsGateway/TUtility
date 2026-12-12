@@ -44,7 +44,7 @@ namespace System.Collections.Concurrent
                     if (nextEntry.value != null)
                     {
                         var nextKstore = nextEntry.key;
-                        if (nextKstore == null)
+                        if (_keyStoreCanBeNull && nextKstore == null)
                         {
                             // slot was deleted.
                             continue;
@@ -54,7 +54,7 @@ namespace System.Collections.Concurrent
                         object nextV = _table.TryGetValue(_curKey);
                         if (nextV != null)
                         {
-                            _curValue = _table.FromObjectValue(nextV);
+                            _curValue = DictionaryImpl<TKey, TValue>.FromObjectValue(nextV);
                             return true;
                         }
                     }

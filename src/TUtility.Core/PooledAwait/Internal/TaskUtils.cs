@@ -7,7 +7,42 @@ namespace TUtility.PooledAwait.Internal
     {
         internal static readonly short InitialTaskSourceVersion = new ManualResetValueTaskSourceCore<Nothing>().Version;
 
-        public static readonly TaskCanceledException SharedTaskCanceledException = new TaskCanceledException();
+        /// <summary>运行时缺少接收原异常的取消入口时，后续调用直接使用公开的任务状态转移接口。</summary>
+        private static volatile bool s_useCancellationTransfer;
+
+        /// <summary>在已发布的任务上保存原取消异常和令牌，并沿用该任务的续接调度选项。</summary>
+        internal static bool TrySetCanceled<T>(TaskCompletionSource<T> source, OperationCanceledException exception)
+        {
+            if (!s_useCancellationTransfer)
+            {
+                try
+                {
+                    return TrySetCanceled(source.Task, exception.CancellationToken, exception);
+                }
+                catch (MissingMethodException)
+                {
+                    s_useCancellationTransfer = true;
+                }
+            }
+            return source.TrySetFromTask(FromCancellation<T>(exception));
+        }
+
+        /// <summary>绑定运行时 Task 用于同时记录令牌和原取消异常的重载。</summary>
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = nameof(TrySetCanceled))]
+        private static extern bool TrySetCanceled(Task task, CancellationToken token, object cancellationException);
+
+        /// <summary>按异步方法的取消语义保存原异常和令牌，包括尚未触发的令牌。</summary>
+        internal static Task<T> FromCancellation<T>(OperationCanceledException exception)
+        {
+            var builder = AsyncTaskMethodBuilder<T>.Create();
+            builder.SetException(exception);
+            return builder.Task;
+        }
+
+        /// <summary>首次挂起前发生的异常按异步方法契约生成故障或取消任务。</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static Task<T> FromMethodException<T>(Exception exception) =>
+            exception is OperationCanceledException canceled ? FromCancellation<T>(canceled) : FromException<T>(exception);
 #if NET45
         public static readonly Task CompletedTask = TaskFactory<Nothing>.FromResult(default);
 
@@ -36,12 +71,13 @@ namespace TUtility.PooledAwait.Internal
         {
             // draws from AsyncMethodBuilder, but less boxing
 
-            public static readonly Task<TResult> Canceled = CreateCanceled();
+            public static readonly Task<TResult> Canceled = CreateCanceled(default);
 
-            static Task<TResult> CreateCanceled()
+            /// <summary>显式取消的完成源保留调用方提供的令牌。</summary>
+            internal static Task<TResult> CreateCanceled(CancellationToken token)
             {
                 var source = ValueTaskCompletionSource<TResult>.Create();
-                source.TrySetCanceled();
+                source.SetCanceled(token);
                 return source.Task;
             }
 
@@ -60,13 +96,10 @@ namespace TUtility.PooledAwait.Internal
                  || underlyingType == typeof(byte)
                  || underlyingType == typeof(sbyte)
                  || underlyingType == typeof(char)
-                 || underlyingType == typeof(decimal)
                  || underlyingType == typeof(long)
                  || underlyingType == typeof(ulong)
                  || underlyingType == typeof(short)
                  || underlyingType == typeof(ushort)
-                 || underlyingType == typeof(float)
-                 || underlyingType == typeof(double)
                  || underlyingType == typeof(IntPtr)
                  || underlyingType == typeof(UIntPtr)
                     ) return new DefaultEquatableTaskCache<TResult>();
@@ -111,7 +144,7 @@ namespace TUtility.PooledAwait.Internal
             private static readonly Task<string> s_Empty = Task.FromResult<string>("");
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             internal override Task<string> FromResult(string value)
-                => string.IsNullOrEmpty(value) ? s_Empty : base.FromResult(value);
+                => value is { Length: 0 } ? s_Empty : base.FromResult(value);
         }
         sealed class BooleanTaskCache : TaskCache<bool>
         {

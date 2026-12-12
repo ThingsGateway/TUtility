@@ -128,6 +128,164 @@ public class NonBlockingDictionaryTests
         Assert.Equal(default, value);
     }
 
+    /// <summary>连续查找长整型键时只读取已存引用，分配量不随查找次数增长。</summary>
+    [Fact]
+    public void TryGetValue_WithLongKeys_ShouldNotAllocatePerLookup()
+    {
+        const int count = 4096;
+        var dict = new NonBlockingDictionary<long, string>();
+        for (long key = 0; key < count; key++) dict[key] = "value";
+        for (long key = 0; key < count; key++) dict.TryGetValue(key, out _);
+
+        var hits = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (long key = 0; key < count; key++)
+        {
+            if (dict.TryGetValue(key, out var value) && value == "value") hits++;
+        }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(count, hits);
+        Assert.InRange(allocated, 0, 1024);
+    }
+
+    /// <summary>长整型键快照保留零键和所有条目，分配预算仅容纳每轮固定的枚举器。</summary>
+    [Fact]
+    public void Enumeration_WithLongKeys_ShouldNotAllocatePerEntry()
+    {
+        const int count = 4096;
+        const int iterations = 8;
+        var dict = new NonBlockingDictionary<long, string>();
+        for (long key = 0; key < count; key++) dict[key] = "value";
+        foreach (var pair in dict) _ = pair.Key;
+
+        long sum = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var iteration = 0; iteration < iterations; iteration++)
+        {
+            foreach (var pair in dict) sum += pair.Key;
+        }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal((long)count * (count - 1) / 2 * iterations, sum);
+        Assert.InRange(allocated, 0, 4096);
+    }
+
+    /// <summary>泛型读写及构造入口拒绝空引用键，键类型优化不改变参数校验。</summary>
+    [Fact]
+    public void GenericOperations_WithNullReferenceKeys_ShouldThrow()
+    {
+        var dict = new NonBlockingDictionary<string, string>();
+        var invalidPairs = new[] { new KeyValuePair<string, string>(null!, "value") };
+        Action[] operations =
+        [
+            () => _ = new NonBlockingDictionary<string, string>(invalidPairs),
+            () => _ = new NonBlockingDictionary<string, string>(1, invalidPairs, null),
+            () => dict.TryAdd(null!, "value"),
+            () => dict.ContainsKey(null!),
+            () => dict.TryRemove(null!, out _),
+            () => dict.TryRemove(invalidPairs[0]),
+            () => dict.TryGetValue(null!, out _),
+            () => dict.TryUpdate(null!, "value", "previous"),
+            () => _ = dict[null!],
+            () => dict[null!] = "value",
+            () => dict.GetOrAdd(null!, static _ => "value"),
+            () => dict.GetOrAdd(null!, static (_, value) => value, "value"),
+            () => dict.GetOrAdd(null!, "value"),
+            () => dict.AddOrUpdate(null!, static (_, value) => value, static (_, _, value) => value, "value"),
+            () => dict.AddOrUpdate(null!, static _ => "value", static (_, _) => "value"),
+            () => dict.AddOrUpdate(null!, "value", static (_, _) => "value"),
+        ];
+
+        foreach (var operation in operations)
+            Assert.Throws<ArgumentNullException>(operation);
+        Assert.Empty(dict);
+    }
+
+    /// <summary>数值和采集结果的公开读取及快照共用还原路径，读取已存值不应逐项装箱。</summary>
+    [Fact]
+    public void ValueTypeReads_ShouldOnlyAllocateEnumerators()
+    {
+        AssertValueReadsAllocateOnlyEnumerators(123L);
+        AssertValueReadsAllocateOnlyEnumerators(123m);
+        AssertValueReadsAllocateOnlyEnumerators(default(OperResult));
+    }
+
+    /// <summary>非原子结构值更新只分配必要的存储包装，不额外装箱默认值。</summary>
+    [Fact]
+    public void DecimalUpdates_ShouldOnlyAllocateStoredValues()
+    {
+        const int count = 1024;
+        var dict = new NonBlockingDictionary<long, decimal>();
+        for (var key = 0; key < count; key++) dict[key] = 1m;
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var key = 0; key < count; key++) dict[key] = 2m;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(2m, dict[count - 1]);
+        Assert.InRange(allocated, 0, count * 48L);
+    }
+
+    /// <summary>可空结构值继续区分不存在和已存空值，并支持泛型与非泛型读写、条件更新及删除。</summary>
+    [Fact]
+    public void NullableValues_ShouldPreserveNullAcrossOperations()
+    {
+        var dict = new NonBlockingDictionary<long, long?>();
+        dict[0] = null;
+        dict[1] = 23;
+
+        Assert.True(dict.TryGetValue(0, out var value));
+        Assert.Null(value);
+        Assert.Null(dict.GetOrAdd(0, 99));
+        Assert.True(dict.TryUpdate(0, 7, null));
+        Assert.True(dict.TryUpdate(1, null, 23));
+        System.Collections.IDictionary untyped = dict;
+        untyped[2L] = null;
+        untyped[3L] = 44L;
+
+        var snapshot = dict.ToDictionary(static pair => pair.Key, static pair => pair.Value);
+        Assert.Equal(4, snapshot.Count);
+        Assert.Equal(7, snapshot[0]);
+        Assert.Null(snapshot[1]);
+        Assert.Null(snapshot[2]);
+        Assert.Equal(44, snapshot[3]);
+        Assert.True(dict.TryRemove(new KeyValuePair<long, long?>(1, null)));
+        Assert.True(dict.TryRemove(0, out value));
+        Assert.Equal(7, value);
+        Assert.False(dict.TryGetValue(0, out _));
+
+        System.Collections.IDictionary nonNullable = new NonBlockingDictionary<long, long>();
+        Assert.Throws<ArgumentException>(() => nonNullable[0L] = null);
+        Assert.Throws<ArgumentException>(() => nonNullable.Add(0L, null));
+        Assert.Empty(nonNullable);
+    }
+
+    /// <summary>并发累加同时覆盖原子整数原地更新与非原子结构值替换，不能丢失成功的更新。</summary>
+    [Fact]
+    public async Task ConcurrentValueUpdates_ShouldPreserveAtomicAndNonAtomicValues()
+    {
+        const int workerCount = 4;
+        const int iterations = 2000;
+        var atomic = new NonBlockingDictionary<long, long>();
+        var nonAtomic = new NonBlockingDictionary<long, decimal>();
+        atomic[0] = 0;
+        nonAtomic[0] = 0;
+        var workers = Enumerable.Range(0, workerCount).Select(_ => Task.Run(() =>
+        {
+            for (var iteration = 0; iteration < iterations; iteration++)
+            {
+                atomic.AddOrUpdate(0, 1, static (_, value) => value + 1);
+                nonAtomic.AddOrUpdate(0, 1, static (_, value) => value + 1);
+            }
+        }, TestContext.Current.CancellationToken)).ToArray();
+
+        await Task.WhenAll(workers);
+
+        Assert.Equal(workerCount * iterations, atomic[0]);
+        Assert.Equal(workerCount * iterations, nonAtomic[0]);
+    }
+
     #endregion
 
     #region TryAdd
@@ -749,6 +907,41 @@ public class NonBlockingDictionaryTests
     #endregion
 
     #region Test Helpers
+
+    /// <summary>预热全部公开读入口后测量相同负载，仅容许每轮快照的固定枚举器分配。</summary>
+    private static void AssertValueReadsAllocateOnlyEnumerators<TValue>(TValue expected)
+    {
+        const int count = 1024;
+        var dict = new NonBlockingDictionary<long, TValue>();
+        for (var key = 0; key < count; key++) dict[key] = expected;
+        var sink = expected;
+        for (var key = 0; key < count; key++)
+        {
+            dict.TryGetValue(key, out sink);
+            sink = dict[key];
+            sink = dict.GetOrAdd(key, expected);
+            sink = dict.GetOrAdd(key, static (_, value) => value, expected);
+            sink = dict.GetOrAdd(key, static _ => throw new InvalidOperationException());
+        }
+        foreach (var pair in dict) sink = pair.Value;
+
+        var hits = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var key = 0; key < count; key++)
+        {
+            if (dict.TryGetValue(key, out sink)) hits++;
+            sink = dict[key];
+            sink = dict.GetOrAdd(key, expected);
+            sink = dict.GetOrAdd(key, static (_, value) => value, expected);
+            sink = dict.GetOrAdd(key, static _ => throw new InvalidOperationException());
+        }
+        foreach (var pair in dict) sink = pair.Value;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(count, hits);
+        Assert.Equal(expected, sink);
+        Assert.InRange(allocated, 0, 4096);
+    }
 
     /// <summary>
     /// 读取当前实现表的逻辑槽位数，用于约束容量策略而不扩大生产 API。

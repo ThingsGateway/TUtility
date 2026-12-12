@@ -183,6 +183,62 @@ public sealed class JsonPathQueryTests
         Assert.False(found);
     }
 
+    /// <summary>短UTF-8名称与JSON转义名称使用相同的序数忽略大小写规则，精确名称仍优先。</summary>
+    [Theory]
+    [InlineData("{\"温度VALUE\":31}", "$['温度value']", 31)]
+    [InlineData("{\"\\u0054emperature\":32}", "$.temperature", 32)]
+    [InlineData("{\"𐐀VALUE\":33}", "$['𐐨value']", 33)]
+    [InlineData("{\"Temperature\":31,\"temperature\":32}", "$.temperature", 32)]
+    public void PropertyMatching_PreservesUnicodeEscapesAndExactPriority(string json, string path, int expected)
+    {
+        using var document = JsonDocument.Parse(json);
+        Assert.True(JsonPathQuery.TryCompile(path, out var query, out var error,
+            JsonPathQueryOptions.UniquePropertyNameCaseInsensitive), error);
+        Assert.True(query!.TrySelectFirst(document.RootElement, out var value));
+        Assert.Equal(expected, value.GetInt32());
+    }
+
+    /// <summary>长名称超出栈缓冲时仍准确回退，大小写歧义不能任意选取。</summary>
+    [Theory]
+    [InlineData(256)]
+    [InlineData(257)]
+    [InlineData(512)]
+    public void PropertyMatching_PreservesLongNamesAndAmbiguity(int length)
+    {
+        var name = new string('A', length);
+        var alternate = name.ToLowerInvariant();
+        Assert.True(JsonPathQuery.TryCompile("$['" + alternate + "']", out var query, out var error,
+            JsonPathQueryOptions.UniquePropertyNameCaseInsensitive), error);
+        using var unique = JsonDocument.Parse("{\"" + name + "\":42}");
+        Assert.True(query!.TrySelectFirst(unique.RootElement, out var value));
+        Assert.Equal(42, value.GetInt32());
+        using var ambiguous = JsonDocument.Parse("{\"" + name + "\":42,\"a" + name[1..] + "\":43}");
+        Assert.False(query.TrySelectFirst(ambiguous.RootElement, out _));
+    }
+
+    /// <summary>缺失字段和大小写回退反复扫描同一消息时，不应逐属性构造名称字符串。</summary>
+    [Theory]
+    [InlineData("$.missing", false)]
+    [InlineData("$.VALUE24", true)]
+    public void PropertyMatching_BoundsRepeatedFallbackAllocations(string path, bool expected)
+    {
+        var json = "{" + string.Join(',', Enumerable.Range(1, 24).Select(static index => $"\"value{index}\":{index}")) + "}";
+        using var document = JsonDocument.Parse(json);
+        Assert.True(JsonPathQuery.TryCompile(path, out var query, out var error,
+            JsonPathQueryOptions.UniquePropertyNameCaseInsensitive), error);
+        for (var index = 0; index < 256; index++)
+            query!.TrySelectFirst(document.RootElement, out _);
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        var found = false;
+        JsonElement value = default;
+        for (var index = 0; index < 10000; index++)
+            found = query!.TrySelectFirst(document.RootElement, out value);
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+        Assert.Equal(expected, found);
+        if (expected) Assert.Equal(24, value.GetInt32());
+        Assert.InRange(allocatedBytes, 0, 40000);
+    }
+
     /// <summary>
     /// 验证字符串过滤器的单属性快速路径在启用忽略大小写时仍会回退到唯一属性匹配。
     /// </summary>

@@ -20,6 +20,9 @@ namespace System.Collections.Concurrent
     internal abstract partial class DictionaryImpl<TKey, TKeyStore, TValue>
         : DictionaryImpl<TKey, TValue>
     {
+        /// <summary>按键存储类型固定判空需求，快照遍历与扩容复制共用该判断。</summary>
+        private static readonly bool _keyStoreCanBeNull = default(TKeyStore) is null;
+
         /// <summary>单个槽位段包含 4096 个元素，使常见条目类型的段数组保持在可控大小。</summary>
         private const int ENTRY_SEGMENT_SHIFT = 12;
 
@@ -171,7 +174,7 @@ namespace System.Collections.Concurrent
         private static bool IsValueAtomicPrimitive()
         {
             // only intereste in primitive value types here.
-            if (default(TValue) == null)
+            if (ValueCanBeNull)
             {
                 return false;
             }
@@ -210,7 +213,7 @@ namespace System.Collections.Concurrent
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         protected virtual int hash(TKey key)
         {
-            Debug.Assert(key is not null);
+            Debug.Assert(typeof(TKey).IsValueType || key is not null);
 
             int h = _keyComparer.GetHashCode(key);
 
@@ -416,7 +419,7 @@ namespace System.Collections.Concurrent
                     goto FAILED;
                 }
 
-                if (ValueIsAtomicPrimitive() && match != ValueMatch.Any)
+                if (valueIsAtomic && match != ValueMatch.Any)
                 {
                     // must freeze before removing or before checking for value match
                     // unless it is "Any" case where we have no witnesses of the old value
@@ -586,7 +589,7 @@ namespace System.Collections.Concurrent
                 switch (match)
                 {
                     case ValueMatch.Any:
-                        if (ValueIsAtomicPrimitive() &&
+                        if (valueIsAtomic &&
                             !entryValueNullOrDead &&
                             Unsafe.As<Boxed<TValue>>(entryValue).TryVolatileWrite(newVal))
                         {
@@ -600,13 +603,13 @@ namespace System.Collections.Concurrent
                             goto FAILED;
                         }
 
-                        if (ValueIsAtomicPrimitive() &&
+                        if (valueIsAtomic &&
                             Unsafe.As<Boxed<TValue>>(entryValue).TryCompareExchange(oldVal, newVal, out var changed))
                         {
                             return changed;
                         }
 
-                        if (ValueIsAtomicPrimitive())
+                        if (valueIsAtomic)
                         {
                             // we could not change the value in place (this is rare), fallback to replacing the whole box.
                             Unsafe.As<Boxed<TValue>>(entryValue).Freeze();
@@ -662,14 +665,6 @@ namespace System.Collections.Concurrent
 
         FAILED:
             return false;
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#pragma warning disable CA1822 // 将成员标记为 static
-        private bool ValueIsAtomicPrimitive()
-#pragma warning restore CA1822 // 将成员标记为 static
-        {
-            return default(TValue) != null && valueIsAtomic;
         }
 
         internal sealed override TValue GetOrAdd(TKey key, Func<TKey, TValue> valueFactory)
@@ -824,7 +819,7 @@ namespace System.Collections.Concurrent
 
         private bool PutSlotCopy(TKeyStore key, object value, int fullHash)
         {
-            Debug.Assert(key != null);
+            Debug.Assert(!_keyStoreCanBeNull || key != null);
             Debug.Assert(value != TOMBSTONE);
             Debug.Assert(value != null);
             Debug.Assert(!(value is Prime));

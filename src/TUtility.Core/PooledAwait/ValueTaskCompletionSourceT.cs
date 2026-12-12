@@ -103,6 +103,10 @@ namespace TUtility.PooledAwait
                 );
         }
 
+        /// <summary>将异步方法抛出的取消异常和令牌一并交给已发出的任务。</summary>
+        internal bool TrySetCanceled(OperationCanceledException exception) =>
+            _state != null && TaskUtils.TrySetCanceled(_state, exception);
+
         /// <summary>
         /// Set the result of the operation
         /// </summary>

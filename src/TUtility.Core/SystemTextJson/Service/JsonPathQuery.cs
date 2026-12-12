@@ -1079,13 +1079,30 @@ public sealed class JsonPathQuery
     /// <summary>
     /// 在精确名称不存在时读取唯一的忽略大小写属性。
     /// </summary>
+    /// <remarks>未转义的 ASCII 名称直接比较 UTF-8；短 Unicode 名称在栈上解码，其他名称保留 JSON 解码规则。</remarks>
     private static bool TryGetUniquePropertyIgnoreCase(JsonElement json, string propertyName, out JsonElement property)
     {
         var found = false;
         property = default;
+#if NET10_0_OR_GREATER
+        Span<char> nameBuffer = stackalloc char[256];
+        var asciiQuery = Ascii.IsValid(propertyName);
+#endif
         foreach (var item in json.EnumerateObject())
         {
-            if (!item.Name.Equals(propertyName, StringComparison.OrdinalIgnoreCase))
+            bool matches;
+#if NET10_0_OR_GREATER
+            var rawName = System.Runtime.InteropServices.JsonMarshal.GetRawUtf8PropertyName(item);
+            if (asciiQuery && rawName.IndexOf((byte)'\\') < 0 && Ascii.IsValid(rawName))
+                matches = Ascii.EqualsIgnoreCase(rawName, propertyName);
+            else if (rawName.Length <= nameBuffer.Length && rawName.IndexOf((byte)'\\') < 0
+                && System.Text.Unicode.Utf8.ToUtf16(rawName, nameBuffer, out _, out var charsWritten,
+                    replaceInvalidSequences: false) == System.Buffers.OperationStatus.Done)
+                matches = nameBuffer[..charsWritten].Equals(propertyName.AsSpan(), StringComparison.OrdinalIgnoreCase);
+            else
+#endif
+                matches = item.Name.Equals(propertyName, StringComparison.OrdinalIgnoreCase);
+            if (!matches)
                 continue;
             if (found)
             {

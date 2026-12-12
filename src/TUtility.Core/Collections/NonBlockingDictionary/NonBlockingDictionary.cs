@@ -28,7 +28,9 @@ namespace System.Collections.Concurrent
 #pragma warning restore CT0003 // String contains placeholders but is not interpolated
     public class NonBlockingDictionary<TKey, TValue> : IDictionary<TKey, TValue>, IDictionary, IReadOnlyDictionary<TKey, TValue> where TKey : notnull
     {
-        private readonly bool _valueIsValueType = typeof(TValue).IsValueType;
+        /// <summary>每种键类型只判断一次空值能力，使值类型键的操作免于重复装箱判空。</summary>
+        private static readonly bool _keyCanBeNull = default(TKey) is null;
+
         internal DictionaryImpl<TKey, TValue> _table;
 
         /// <summary>返回当前内部表的逻辑容量。</summary>
@@ -136,7 +138,7 @@ namespace System.Collections.Concurrent
         {
             foreach (KeyValuePair<TKey, TValue> pair in collection)
             {
-                if (pair.Key is null)
+                if (_keyCanBeNull && pair.Key is null)
                 {
                     ThrowHelpers.ThrowKeyNullException();
                 }
@@ -232,7 +234,7 @@ namespace System.Collections.Concurrent
         /// <exception cref="OverflowException">The <see cref="NonBlockingDictionary{TKey, TValue}"/> contains too many elements.</exception>
         public bool TryAdd(TKey key, TValue value)
         {
-            if (key is null)
+            if (_keyCanBeNull && key is null)
             {
                 ThrowHelpers.ThrowKeyNullException();
             }
@@ -249,7 +251,7 @@ namespace System.Collections.Concurrent
         /// <exception cref="ArgumentNullException"><paramref name="key"/> is a null reference (Nothing in Visual Basic).</exception>
         public bool ContainsKey(TKey key)
         {
-            if (key is null)
+            if (_keyCanBeNull && key is null)
             {
                 ThrowHelpers.ThrowKeyNullException();
             }
@@ -277,7 +279,7 @@ namespace System.Collections.Concurrent
         public bool TryRemove(TKey key, out TValue value)
 #endif
         {
-            if (key is null)
+            if (_keyCanBeNull && key is null)
             {
                 ThrowHelpers.ThrowKeyNullException();
             }
@@ -303,38 +305,13 @@ namespace System.Collections.Concurrent
         /// </exception>
         public bool TryRemove(KeyValuePair<TKey, TValue> item)
         {
-            if (item.Key is null)
+            if (_keyCanBeNull && item.Key is null)
             {
                 ThrowHelpers.ThrowArgumentNullException(nameof(item));
             }
 
             TValue oldVal = item.Value;
             return _table.RemoveIfMatch(item.Key, ref oldVal, ValueMatch.OldValue);
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private TValue FromObjectValue(object obj)
-        {
-            // regular value type
-            if (default(TValue) != null)
-            {
-                return Unsafe.As<Boxed<TValue>>(obj).Value;
-            }
-
-            // null
-            if (obj == NULLVALUE)
-            {
-                return default(TValue);
-            }
-
-            // ref type
-            if (!_valueIsValueType)
-            {
-                return Unsafe.As<object, TValue>(ref obj);
-            }
-
-            // nullable
-            return (TValue)obj;
         }
 
         /// <summary>
@@ -354,7 +331,7 @@ namespace System.Collections.Concurrent
         public bool TryGetValue(TKey key, out TValue value)
 #endif
         {
-            if (key is null)
+            if (_keyCanBeNull && key is null)
             {
                 ThrowHelpers.ThrowKeyNullException();
             }
@@ -365,7 +342,7 @@ namespace System.Collections.Concurrent
 
             if (oldValObj != null)
             {
-                value = FromObjectValue(oldValObj);
+                value = DictionaryImpl<TKey, TValue>.FromObjectValue(oldValObj);
                 return true;
             }
             else
@@ -392,7 +369,7 @@ namespace System.Collections.Concurrent
         /// <exception cref="ArgumentNullException"><paramref name="key"/> is a null reference.</exception>
         public bool TryUpdate(TKey key, TValue newValue, TValue comparisonValue)
         {
-            if (key is null)
+            if (_keyCanBeNull && key is null)
             {
                 ThrowHelpers.ThrowKeyNullException();
             }
@@ -580,7 +557,7 @@ namespace System.Collections.Concurrent
         {
             get
             {
-                if (key is null)
+                if (_keyCanBeNull && key is null)
                 {
                     ThrowHelpers.ThrowKeyNullException();
                 }
@@ -589,12 +566,12 @@ namespace System.Collections.Concurrent
                 Debug.Assert(oldValObj is not Prime);
 
                 return oldValObj != null
-                    ? FromObjectValue(oldValObj)
+                    ? DictionaryImpl<TKey, TValue>.FromObjectValue(oldValObj)
                     : ThrowKeyNotFoundException();
             }
             set
             {
-                if (key is null)
+                if (_keyCanBeNull && key is null)
                 {
                     ThrowHelpers.ThrowKeyNullException();
                 }
@@ -660,7 +637,7 @@ namespace System.Collections.Concurrent
         /// if the key was not in the dictionary.</returns>
         public TValue GetOrAdd(TKey key, Func<TKey, TValue> valueFactory)
         {
-            if (key is null)
+            if (_keyCanBeNull && key is null)
             {
                 ThrowHelpers.ThrowKeyNullException();
             }
@@ -691,7 +668,7 @@ namespace System.Collections.Concurrent
         /// if the key was not in the dictionary.</returns>
         public TValue GetOrAdd<TArg>(TKey key, Func<TKey, TArg, TValue> valueFactory, TArg factoryArgument)
         {
-            if (key is null)
+            if (_keyCanBeNull && key is null)
             {
                 ThrowHelpers.ThrowKeyNullException();
             }
@@ -706,7 +683,7 @@ namespace System.Collections.Concurrent
 
             if (oldValObj != null)
             {
-                return FromObjectValue(oldValObj);
+                return DictionaryImpl<TKey, TValue>.FromObjectValue(oldValObj);
             }
             else
             {
@@ -737,7 +714,7 @@ namespace System.Collections.Concurrent
         /// key is already in the dictionary, or the new value if the key was not in the dictionary.</returns>
         public TValue GetOrAdd(TKey key, TValue value)
         {
-            if (key is null)
+            if (_keyCanBeNull && key is null)
             {
                 ThrowHelpers.ThrowKeyNullException();
             }
@@ -775,7 +752,7 @@ namespace System.Collections.Concurrent
         public TValue AddOrUpdate<TArg>(
             TKey key, Func<TKey, TArg, TValue> addValueFactory, Func<TKey, TValue, TArg, TValue> updateValueFactory, TArg factoryArgument)
         {
-            if (key is null)
+            if (_keyCanBeNull && key is null)
             {
                 ThrowHelpers.ThrowKeyNullException();
             }
@@ -834,7 +811,7 @@ namespace System.Collections.Concurrent
         /// absent) or the result of updateValueFactory (if the key was present).</returns>
         public TValue AddOrUpdate(TKey key, Func<TKey, TValue> addValueFactory, Func<TKey, TValue, TValue> updateValueFactory)
         {
-            if (key is null)
+            if (_keyCanBeNull && key is null)
             {
                 ThrowHelpers.ThrowKeyNullException();
             }
@@ -892,7 +869,7 @@ namespace System.Collections.Concurrent
         /// absent) or the result of updateValueFactory (if the key was present).</returns>
         public TValue AddOrUpdate(TKey key, TValue addValue, Func<TKey, TValue, TValue> updateValueFactory)
         {
-            if (key is null)
+            if (_keyCanBeNull && key is null)
             {
                 ThrowHelpers.ThrowKeyNullException();
             }
@@ -1252,7 +1229,7 @@ namespace System.Collections.Concurrent
                     ThrowHelpers.ThrowValueNullException();
                 }
             }
-            else if (default(TValue) != null)
+            else if (!DictionaryImpl<TKey, TValue>.ValueCanBeNull)
             {
                 ThrowHelpers.ThrowValueNullException();
             }

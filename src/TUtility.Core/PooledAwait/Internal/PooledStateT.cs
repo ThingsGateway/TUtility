@@ -31,15 +31,7 @@ namespace TUtility.PooledAwait.Internal
                 var status = _source.GetStatus(token); // do this *outside* the try/finally
                 try // so that we don't increment the counter if someone asks for the wrong value
                 {
-                    switch (status)
-                    {
-                        case ValueTaskSourceStatus.Canceled:
-                            PooledAwaitThrowHelper.ThrowTaskCanceledException();
-                            break;
-                        case ValueTaskSourceStatus.Pending:
-                            Monitor.Wait(SyncLock);
-                            break;
-                    }
+                    if (status == ValueTaskSourceStatus.Pending) Monitor.Wait(SyncLock);
                     return _source.GetResult(token);
                 }
                 finally
@@ -119,6 +111,6 @@ namespace TUtility.PooledAwait.Internal
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TrySetCanceled(short token)
-            => TrySetException(TaskUtils.SharedTaskCanceledException, token);
+            => TrySetException(new TaskCanceledException(), token);
     }
 }

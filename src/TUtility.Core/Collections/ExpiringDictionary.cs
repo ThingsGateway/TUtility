@@ -76,16 +76,22 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
     /// <summary>直接写入值并重置有效期，按配置在锁外释放旧值，重复写入同一实例不会释放该实例。</summary>
     /// <param name="key">缓存键。</param>
     /// <param name="value">由调用方完成构造的新值。</param>
-    public void Set(TKey key, TValue value)
+    public void Set(TKey key, TValue value) => Set(key, value, defaultExpire);
+
+    /// <summary>按本条记录的有效期写入值，更新和清理共用锁，旧值仍在锁外按所有权释放。</summary>
+    /// <param name="key">缓存键。</param>
+    /// <param name="value">由调用方完成构造的新值。</param>
+    /// <param name="expire">本条记录的有效秒数；小于等于零表示不自动过期。</param>
+    public void Set(TKey key, TValue value, int expire)
     {
         TValue? oldValueToDispose = default;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_dict.TryGetValue(key, out var item) && item != null)
-                oldValueToDispose = SetItemValue(item, value);
+                oldValueToDispose = SetItemValue(item, value, expire);
             else
-                _dict.TryAdd(key, new ExpiringCacheItem<TValue>(value, defaultExpire));
+                _dict.TryAdd(key, new ExpiringCacheItem<TValue>(value, expire));
         }
 
         if (tryDispose) oldValueToDispose.TryDispose();
@@ -320,10 +326,10 @@ public class ExpiringDictionary<TKey, TValue> : IDisposable where TKey : notnull
         oldValueToDispose.TryDispose();
         return result;
     }
-    private TValue? SetItemValue(ExpiringCacheItem<TValue> item, TValue? value)
+    private TValue? SetItemValue(ExpiringCacheItem<TValue> item, TValue? value, int? expire = null)
     {
         var oldValue = item.Value;
-        item.Set(value, defaultExpire);
+        item.Set(value, expire ?? defaultExpire);
         return tryDispose && !ReferenceEquals(oldValue, value) ? oldValue : default;
     }
 

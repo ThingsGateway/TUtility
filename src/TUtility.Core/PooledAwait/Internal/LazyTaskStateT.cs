@@ -24,7 +24,6 @@ namespace TUtility.PooledAwait.Internal
             {
                 CheckTokenInsideLock(token);
                 if (_task != null) { }
-                else if (_exception is OperationCanceledException) _task = TaskUtils.TaskFactory<T>.Canceled;
                 else if (_exception != null) _task = TaskUtils.FromException<T>(_exception);
                 else if (_isComplete) _task = typeof(T) == typeof(Nothing) ? TaskUtils.CompletedTask : TaskUtils.TaskFactory<T>.FromResult(_result);
                 else
@@ -80,7 +79,9 @@ namespace TUtility.PooledAwait.Internal
                 if (token != _version) return false;
                 _isComplete = true;
                 if (!_source.IsNull) return _source.TrySetCanceled(cancellationToken);
-                _task = TaskUtils.TaskFactory<T>.Canceled;
+                _task = cancellationToken.CanBeCanceled
+                    ? TaskUtils.TaskFactory<T>.CreateCanceled(cancellationToken)
+                    : TaskUtils.TaskFactory<T>.Canceled;
                 return true;
             }
         }

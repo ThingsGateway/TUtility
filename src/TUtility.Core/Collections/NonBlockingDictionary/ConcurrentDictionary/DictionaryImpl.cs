@@ -100,15 +100,5 @@ namespace System.Collections.Concurrent
             return (uint)((((multiplier * value) >> 32) + 1) * divisor >> 32);
         }
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static object ToObjectValue<TValue>(TValue value)
-        {
-            if (default(TValue) != null)
-            {
-                return new Boxed<TValue>(value);
-            }
-
-            return (object)value ?? NULLVALUE;
-        }
     }
 }

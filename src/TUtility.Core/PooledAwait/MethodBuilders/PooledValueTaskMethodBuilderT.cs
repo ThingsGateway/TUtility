@@ -91,7 +91,7 @@ namespace TUtility.PooledAwait.MethodBuilders
         [EditorBrowsable(EditorBrowsableState.Never)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Start<TStateMachine>(ref TStateMachine stateMachine)
-            where TStateMachine : IAsyncStateMachine => stateMachine.MoveNext();
+            where TStateMachine : IAsyncStateMachine => AsyncTaskMethodBuilder.Create().Start(ref stateMachine);
 
         public static bool operator ==(PooledValueTaskMethodBuilder<T> left, PooledValueTaskMethodBuilder<T> right)
         {
