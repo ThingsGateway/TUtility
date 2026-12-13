@@ -9,6 +9,59 @@ namespace TUtility.Test.CommonTest;
 /// <summary>验证池化方法在启动、注册续接及注册方抛错时的可观察行为。</summary>
 public sealed class PooledMethodBuilderTests
 {
+    /// <summary>同一类型的请求成批挂起时，各有独立续接，下一批可以复用整批委托。</summary>
+    [Fact]
+    public async Task SuspendedBatches_ReuseAllContinuationsAfterWarmup()
+    {
+        const int width = 512;
+        var callbacks = new Action[width];
+        var pending = new Task<int>[width];
+        var warmed = new HashSet<Action>(ReferenceEqualityComparer.Instance);
+        for (int round = 0; round < 2; round++)
+        {
+            for (int i = 0; i < width; i++)
+            {
+                var index = i;
+                pending[i] = StartSuspended("UnsafeOnCompleted", callback => callbacks[index] = callback,
+                    static () => { }, Task.CompletedTask);
+            }
+
+            var current = new HashSet<Action>(callbacks, ReferenceEqualityComparer.Instance);
+            Assert.Equal(width, current.Count);
+            for (int i = width - 1; i >= 0; i--)
+            {
+                callbacks[i]();
+                Assert.True(pending[i].IsCompleted);
+                Assert.Equal(42, await pending[i]);
+            }
+
+            if (round == 0) warmed = current;
+            else Assert.Equal(width, current.Count(warmed.Contains));
+        }
+    }
+
+    /// <summary>登记已结束的续接立即再次挂起时，第二个挂起点能接手刚释放的盒子。</summary>
+    [Fact]
+    public async Task Resuspension_ReusesContinuationBeforeMoveNextReturns()
+    {
+        Action? first = null, second = null;
+        var pending = SuspendTwiceAsync(callback => first = callback, callback => second = callback);
+        Assert.NotNull(first);
+        first();
+        Assert.NotNull(second);
+        second();
+        Assert.Equal(42, await pending);
+        Assert.Same(first, second);
+    }
+
+    /// <summary>同一状态机依次走普通和关键通知入口，可分别核对两个挂起点的委托身份。</summary>
+    private static async PooledValueTask<int> SuspendTwiceAsync(Action<Action> first, Action<Action> second)
+    {
+        await new SafeAwaiter(first);
+        await new CriticalAwaiter(second);
+        return 42;
+    }
+
     /// <summary>已发布的任务保留原取消异常，并将消费者的续接移出正在完成任务的回调栈。</summary>
     [Theory]
     [InlineData(false)]

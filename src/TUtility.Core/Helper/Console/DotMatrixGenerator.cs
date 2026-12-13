@@ -2,7 +2,7 @@ using System.Text;
 
 namespace TUtility;
 
-/// <summary>将文本转换为可在等宽终端显示的 5×7 字符点阵。</summary>
+/// <summary>生成等宽字符点阵和适应终端宽度的启动横幅。</summary>
 public static class DotMatrixGenerator
 {
     /// <summary>每个字形占用的点阵列数，空白列也保留以保证对齐。</summary>
@@ -29,6 +29,150 @@ public static class DotMatrixGenerator
     /// <exception cref="ArgumentOutOfRangeException">字距小于零。</exception>
     public static string GenerateCompact(string? text, int spacing = 1)
         => Render(text, '#', spacing, compact: true);
+
+    /// <summary>按实际产品名绘制启动横幅，使用空格底色避免终端缺字或全角字符错位。</summary>
+    /// <remarks>彩色横幅使用大写字形。重定向、禁用颜色或无法完整绘制时保留原文和大小写。</remarks>
+    public static void WriteBanner(string text)
+    {
+        if (Console.IsOutputRedirected || Environment.GetEnvironmentVariable("NO_COLOR") is { Length: > 0 }
+            || Environment.GetEnvironmentVariable("TERM") == "dumb")
+        {
+            Console.WriteLine(text);
+            return;
+        }
+
+        var rows = GenerateBannerRows(text, Console.WindowWidth);
+        if (rows.Length == 0)
+        {
+            Console.WriteLine(text);
+            return;
+        }
+
+        var spaces = new string(' ', rows[0].Length);
+        var background = Console.BackgroundColor;
+        var ink = background is ConsoleColor.White or ConsoleColor.Gray or ConsoleColor.Yellow
+            ? ConsoleColor.Black : ConsoleColor.White;
+        try
+        {
+            Console.WriteLine();
+            for (var row = 0; row < rows.Length; row++)
+            {
+                var pixels = rows[row].AsSpan();
+                while (!pixels.IsEmpty)
+                {
+                    var color = pixels[0] switch
+                    {
+                        ' ' => background,
+                        '+' when row == 0 => ConsoleColor.Cyan,
+                        '+' when row <= rows.Length / 2 => ConsoleColor.DarkCyan,
+                        '+' => ConsoleColor.Blue,
+                        _ => ink
+                    };
+                    SetBannerBackground(color);
+                    var length = pixels.IndexOfAnyExcept(pixels[0]);
+                    if (length < 0)
+                        length = pixels.Length;
+                    Console.Out.Write(spaces.AsSpan(0, length));
+                    pixels = pixels[length..];
+                }
+                SetBannerBackground(background);
+                Console.WriteLine();
+            }
+            Console.WriteLine();
+        }
+        finally
+        {
+            SetBannerBackground(background);
+        }
+    }
+
+    /// <summary>拼接五行宽体字形，首字符使用加号标识强调色。较长名称改用标准点阵，末列留空以免自动折行。</summary>
+    /// <returns>等宽点阵行；不支持的字符或宽度不足时返回空数组，由调用方输出完整原文。</returns>
+    internal static string[] GenerateBannerRows(string text, int columns)
+    {
+        if (text.Length == 0 || text.Length >= columns)
+            return [];
+
+        var name = text.ToUpperInvariant();
+        StringBuilder[] lines = [new(), new(), new(), new(), new()];
+        for (var index = 0; index < name.Length; index++)
+        {
+            var glyph = GetBannerGlyph(name[index]);
+            if (glyph.Length == 0)
+                return [];
+
+            for (var row = 0; row < lines.Length; row++)
+            {
+                lines[row].Append("  ");
+                lines[row].Append(index == 0 ? glyph[row].Replace('#', '+') : glyph[row]);
+            }
+        }
+
+        if (lines[0].Length < columns)
+            return Array.ConvertAll(lines, static line => line.ToString().Replace('.', ' '));
+
+        if (name.Length * (GlyphWidth + 1) > columns)
+            return [];
+
+        var rows = Generate(name).TrimEnd('\r', '\n').Split(Environment.NewLine);
+        for (var row = 0; row < rows.Length; row++)
+            rows[row] = rows[row][..GlyphWidth].Replace('#', '+') + rows[row][GlyphWidth..];
+        return rows;
+    }
+
+    /// <summary>适配终端约 1:2 的字格比例。每个字符的五行等宽，点号表示留白。</summary>
+    private static string[] GetBannerGlyph(char character) => character switch
+    {
+        'A' => [".#####.", "##...##", "#######", "##...##", "##...##"],
+        'B' => ["######.", "##...##", "######.", "##...##", "######."],
+        'C' => [".######", "##.....", "##.....", "##.....", ".######"],
+        'D' => ["######.", "##...##", "##...##", "##...##", "######."],
+        'E' => ["#######", "##.....", "#####..", "##.....", "#######"],
+        'F' => ["#######", "##.....", "#####..", "##.....", "##....."],
+        'G' => [".######", "##.....", "##..###", "##...##", ".######"],
+        'H' => ["##...##", "##...##", "#######", "##...##", "##...##"],
+        'I' => ["######", "..##..", "..##..", "..##..", "######"],
+        'J' => [".######", "....##.", "....##.", "##..##.", ".####.."],
+        'K' => ["##...##", "##..##.", "#####..", "##..##.", "##...##"],
+        'L' => ["##.....", "##.....", "##.....", "##.....", "#######"],
+        'M' => ["##.....##", "####.####", "##.###.##", "##.....##", "##.....##"],
+        'N' => ["###..##", "####.##", "##.#.##", "##.####", "##..###"],
+        'O' => [".#####.", "##...##", "##...##", "##...##", ".#####."],
+        'P' => ["######.", "##...##", "######.", "##.....", "##....."],
+        'Q' => [".#####.", "##...##", "##...##", "##..##.", ".####.#"],
+        'R' => ["######.", "##...##", "######.", "##..##.", "##...##"],
+        'S' => [".######", "##.....", ".#####.", ".....##", "######."],
+        'T' => ["########", "...##...", "...##...", "...##...", "...##..."],
+        'U' => ["##...##", "##...##", "##...##", "##...##", ".#####."],
+        'V' => ["##....##", "##....##", ".##..##.", "..####..", "...##..."],
+        'W' => ["##.....##", "##.....##", "##..#..##", "##.###.##", ".###.###."],
+        'X' => ["##...##", ".##.##.", "..###..", ".##.##.", "##...##"],
+        'Y' => ["##....##", ".##..##.", "..####..", "...##...", "...##..."],
+        'Z' => ["#######", "....##.", "..###..", ".##....", "#######"],
+        '0' => [".#####.", "##..###", "##.#.##", "###..##", ".#####."],
+        '1' => [".###..", "..##..", "..##..", "..##..", "######"],
+        '2' => ["######.", ".....##", ".#####.", "##.....", "#######"],
+        '3' => ["######.", ".....##", "..####.", ".....##", "######."],
+        '4' => ["##..##.", "##..##.", "#######", "....##.", "....##."],
+        '5' => ["#######", "##.....", "######.", ".....##", "######."],
+        '6' => [".######", "##.....", "######.", "##...##", ".#####."],
+        '7' => ["#######", "....##.", "...##..", "..##...", "..##..."],
+        '8' => [".#####.", "##...##", ".#####.", "##...##", ".#####."],
+        '9' => [".#####.", "##...##", ".######", ".....##", "######."],
+        '.' => ["..", "..", "..", "..", "##"],
+        '-' => [".....", ".....", "#####", ".....", "....."],
+        '_' => [".....", ".....", ".....", ".....", "#####"],
+        _ => []
+    };
+
+    /// <summary>Unix 终端未指定底色时返回 -1，只能通过重置颜色恢复终端默认值。</summary>
+    private static void SetBannerBackground(ConsoleColor color)
+    {
+        if ((int)color < 0)
+            Console.ResetColor();
+        else
+            Console.BackgroundColor = color;
+    }
 
     /// <summary>按点阵行拼接文本，普通模式保留完整字格，紧凑模式每两行合并为一个终端字符。</summary>
     /// <remarks>紧凑模式仅裁掉整个字形都未占用的边列，内部留白和相邻字形的字距保持不变。</remarks>

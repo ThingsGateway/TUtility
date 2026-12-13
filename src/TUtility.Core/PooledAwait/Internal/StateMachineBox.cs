@@ -11,9 +11,9 @@ namespace TUtility.PooledAwait.Internal
     {
         /// <summary>续接执行与注册失败清理只能由一方取得状态机。</summary>
         private const int ContinuationClaimed = 1;
-        /// <summary>注册方和执行方中已有一方退出，另一方退出时才可归还盒子。</summary>
+        /// <summary>注册已结束或续接已取走状态机，两个条件都满足后才可归还盒子。</summary>
         private const int OneOwnerReleased = 2;
-        /// <summary>只缓存当前状态机类型的有限个空闲盒子。</summary>
+        /// <summary>相同状态机类型的挂起点共享空闲盒子及其续接委托。</summary>
         private static readonly StateMachineBoxPool<TStateMachine> s_pool = new();
         /// <summary>当前挂起点的执行权和归还进度，在独占租用时重置。</summary>
         private int _ownership;
@@ -23,7 +23,7 @@ namespace TUtility.PooledAwait.Internal
         private ExecutionContext? _executionContext;
         /// <summary>在捕获的上下文内执行状态机，避免每次续接创建委托或装箱状态机。</summary>
         private static readonly ContextCallback s_RunStateMachine = static state =>
-            ((StateMachineBox<TStateMachine>)state!)._stateMachine.MoveNext();
+            ((StateMachineBox<TStateMachine>)state!).Resume();
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal StateMachineBox()
@@ -123,18 +123,19 @@ namespace TUtility.PooledAwait.Internal
         public void Execute()
         {
             if (!TryClaimContinuation()) return;
-            try
-            {
-                if (_executionContext is { } context)
-                    ExecutionContext.Run(context, s_RunStateMachine, this);
-                else
-                    _stateMachine.MoveNext();
-            }
-            finally
-            {
-                Clear();
-                Release();
-            }
+            if (_executionContext is { } context)
+                ExecutionContext.Run(context, s_RunStateMachine, this);
+            else
+                Resume();
+        }
+
+        /// <summary>在当前上下文中取走状态机。释放后盒子可能被下一次挂起立即复用，只能推进局部副本。</summary>
+        private void Resume()
+        {
+            var stateMachine = _stateMachine;
+            Clear();
+            Release();
+            stateMachine.MoveNext();
         }
 
         /// <summary>在注册抛错和续接开始执行之间确定唯一的状态机拥有者。</summary>
@@ -156,7 +157,7 @@ namespace TUtility.PooledAwait.Internal
             _executionContext = null;
         }
 
-        /// <summary>注册和续接执行各释放一次，最后退出的一方尝试归还已清理的盒子。</summary>
+        /// <summary>注册方和取走状态机的续接各释放一次，防止同步续接在注册返回前归还盒子。</summary>
         private void Release()
         {
             if ((Interlocked.Or(ref _ownership, OneOwnerReleased) & OneOwnerReleased) != 0 && s_pool.Return(this))

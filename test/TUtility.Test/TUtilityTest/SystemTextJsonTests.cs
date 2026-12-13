@@ -1,5 +1,6 @@
 ﻿using System.Buffers;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using TUtility.Json.Extension;
@@ -160,6 +161,61 @@ public class SystemTextJsonTests
     #endregion
 
     #region LocalTimeConverter
+
+    /// <summary>复用写入器和缓冲区后，连续写入 256 个往返格式时间的临时分配应低于 1 KiB。</summary>
+    [Fact]
+    public void LocalTimeConverter_WritesBatchWithoutPerValueStrings()
+    {
+        var converter = new SystemTextJsonLocalTimeConverter();
+        var time = new DateTime(2026, 11, 23, 6, 30, 0, DateTimeKind.Utc).AddTicks(1234567);
+        var options = JsonSerializerOptions.Default;
+        var buffer = new ArrayBufferWriter<byte>(16384);
+        using var writer = new Utf8JsonWriter(buffer);
+        writer.WriteStartArray();
+        converter.Write(writer, time, options);
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 256; i++)
+            converter.Write(writer, time, options);
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        writer.WriteEndArray();
+        writer.Flush();
+        using var values = JsonDocument.Parse(buffer.WrittenMemory);
+        Assert.Equal(257, values.RootElement.GetArrayLength());
+        Assert.Equal("2026-11-23T06:30:00.1234567Z", values.RootElement[256].GetString());
+        Assert.True(bytes < 1024, $"批量写入分配 {bytes} 字节");
+    }
+
+    /// <summary>核对自定义格式、转义、时区转换、超长文本和可空值的 JSON 字节。</summary>
+    [Fact]
+    public void TimeConverters_PreserveFormatsAndEscaping()
+    {
+        var time = new DateTime(2026, 11, 23, 6, 30, 0, DateTimeKind.Utc).AddTicks(1234567);
+        var offset = new DateTimeOffset(time).ToOffset(TimeSpan.FromHours(5.5));
+        var day = DateOnly.FromDateTime(time);
+        var clock = TimeOnly.FromDateTime(time);
+        const string format = "yyyy/MM/dd '中文<>' HH:mm:ss.fffffff K";
+        var longFormat = $"yyyy-MM-dd '{new string('日', 100)}'";
+        var options = JsonSerializerOptions.Default;
+        var buffer = new ArrayBufferWriter<byte>();
+        using var writer = new Utf8JsonWriter(buffer);
+        writer.WriteStartArray();
+        new SystemTextJsonLocalTimeConverter { DateTimeFormat = longFormat }.Write(writer, time, options);
+        new SystemTextJsonDateTimeJsonConverter(format, true).Write(writer, time, options);
+        new SystemTextJsonNullableDateTimeJsonConverter(format).Write(writer, time, options);
+        new SystemTextJsonDateTimeOffsetJsonConverter("O").Write(writer, offset, options);
+        new SystemTextJsonNullableDateTimeOffsetJsonConverter("O", true).Write(writer, offset, options);
+        new SystemTextJsonDateOnlyJsonConverter("D").Write(writer, day, options);
+        new SystemTextJsonNullableDateOnlyJsonConverter("d").Write(writer, day, options);
+        new SystemTextJsonTimeOnlyJsonConverter("T").Write(writer, clock, options);
+        new SystemTextJsonNullableTimeOnlyJsonConverter("t").Write(writer, clock, options);
+        new SystemTextJsonNullableDateTimeJsonConverter().Write(writer, null, options);
+        writer.WriteEndArray();
+        writer.Flush();
+        var expected = new[] { time.ToString(longFormat), time.ToLocalTime().ToString(format), time.ToString(format),
+            offset.ToString("O"), offset.ToLocalTime().ToString("O"), day.ToString("D"), day.ToString("d"),
+            clock.ToString("T"), clock.ToString("t"), null };
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(expected), buffer.WrittenSpan.ToArray());
+    }
 
     [Fact]
     public void LocalTimeConverter_ShouldSerializeDateTime()

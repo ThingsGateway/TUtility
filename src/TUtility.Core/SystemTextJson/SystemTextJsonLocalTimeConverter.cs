@@ -47,5 +47,6 @@ public class SystemTextJsonLocalTimeConverter : JsonConverter<DateTime>
     /// <param name="writer"></param>
     /// <param name="value"></param>
     /// <param name="options"></param>
-    public override void Write(Utf8JsonWriter writer, DateTime value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString(DateTimeFormat));
+    public override void Write(Utf8JsonWriter writer, DateTime value, JsonSerializerOptions options)
+        => ConvertHelper.WriteJsonTime(writer, value, DateTimeFormat);
 }

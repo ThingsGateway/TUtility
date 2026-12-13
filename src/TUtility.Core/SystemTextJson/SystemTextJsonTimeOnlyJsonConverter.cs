@@ -53,7 +53,7 @@ public class SystemTextJsonTimeOnlyJsonConverter : JsonConverter<TimeOnly>
     /// <param name="options"></param>
     public override void Write(Utf8JsonWriter writer, TimeOnly value, JsonSerializerOptions options)
     {
-        writer.WriteStringValue(value.ToString(Format));
+        ConvertHelper.WriteJsonTime(writer, value, Format);
     }
 }
 
@@ -105,7 +105,7 @@ public class SystemTextJsonNullableTimeOnlyJsonConverter : JsonConverter<TimeOnl
     public override void Write(Utf8JsonWriter writer, TimeOnly? value, JsonSerializerOptions options)
     {
         if (value == null) writer.WriteNullValue();
-        else writer.WriteStringValue(value.Value.ToString(Format));
+        else ConvertHelper.WriteJsonTime(writer, value.Value, Format);
     }
 }
 #endif

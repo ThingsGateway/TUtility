@@ -564,6 +564,15 @@ public static class ConvertHelper
     private static readonly Int64 _maxSeconds = (Int64)(DateTime.MaxValue - DateTime.MinValue).TotalSeconds;
     private static readonly Int64 _maxMilliseconds = (Int64)(DateTime.MaxValue - DateTime.MinValue).TotalMilliseconds;
 
+    /// <summary>按当前文化写入 JSON 日期或时间。常用格式直接写入字符片段，超长自定义格式保留完整文本。</summary>
+    internal static void WriteJsonTime<T>(Utf8JsonWriter writer, T value, string format) where T : struct, ISpanFormattable
+    {
+        Span<char> text = stackalloc char[64];
+        if (value.TryFormat(text, out var written, format, null))
+            writer.WriteStringValue(text[..written]);
+        else
+            writer.WriteStringValue(value.ToString(format, null));
+    }
 
     /// <summary>
     /// 转换

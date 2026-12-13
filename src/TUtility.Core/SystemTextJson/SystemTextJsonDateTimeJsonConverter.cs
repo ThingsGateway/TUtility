@@ -70,7 +70,7 @@ public class SystemTextJsonDateTimeJsonConverter : JsonConverter<DateTime>
     {
         // 判断是否序列化成当地时间
         var formatDateTime = Localized ? value.ToLocalTime() : value;
-        writer.WriteStringValue(formatDateTime.ToString(Format));
+        ConvertHelper.WriteJsonTime(writer, formatDateTime, Format);
     }
 }
 
@@ -142,7 +142,7 @@ public class SystemTextJsonNullableDateTimeJsonConverter : JsonConverter<DateTim
         {
             // 判断是否序列化成当地时间
             var formatDateTime = Localized ? value.Value.ToLocalTime() : value.Value;
-            writer.WriteStringValue(formatDateTime.ToString(Format));
+            ConvertHelper.WriteJsonTime(writer, formatDateTime, Format);
         }
     }
 }

@@ -135,4 +135,58 @@ public class DotMatrixGeneratorTests
         Assert.All(rows[..4], row => Assert.Equal(expectedWidth, row.Length));
         Assert.Equal(string.Empty, rows[^1]);
     }
+
+    /// <summary>替换产品名时首字符和后续字形都取自输入，大小写不改变宽体布局。</summary>
+    [Theory]
+    [InlineData("TGateway", 80)]
+    [InlineData("TScada", 80)]
+    [InlineData("LarfeGateway", 120)]
+    [InlineData("_Edge-2.0", 80)]
+    public void GenerateBannerRows_ProductName_DrawsEachGlyph(string name, int columns)
+    {
+        var rows = DotMatrixGenerator.GenerateBannerRows(name, columns);
+        Assert.Equal(5, rows.Length);
+        Assert.All(rows, row => Assert.Equal(rows[0].Length, row.Length));
+        Assert.True(rows[0].Length < columns);
+        Assert.Equal(DotMatrixGenerator.GenerateBannerRows(name.ToUpperInvariant(), columns), rows);
+
+        var glyphs = name.Select(static ch => DotMatrixGenerator.GenerateBannerRows(ch.ToString(), 80)).ToArray();
+        for (var row = 0; row < rows.Length; row++)
+        {
+            var expected = glyphs[0][row] + string.Concat(glyphs.Skip(1).Select(glyph => glyph[row].Replace('+', '#')));
+            Assert.Equal(expected, rows[row]);
+        }
+    }
+
+    /// <summary>全部 OEM 前缀字符都能生成可区分的字形，避免数字和分隔符变成同一个替代符。</summary>
+    [Fact]
+    public void GenerateBannerRows_OemAlphabet_HasDistinctGlyphs()
+    {
+        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
+        var glyphs = alphabet.Select(static ch => DotMatrixGenerator.GenerateBannerRows(ch.ToString(), 80));
+        var images = glyphs.Select(static rows => string.Join("\n", rows)).ToArray();
+        Assert.All(images, static image => Assert.Contains('+', image));
+        Assert.Distinct(images);
+    }
+
+    /// <summary>宽体放不下时使用完整标准字形，右侧保留一列防止自动换行。</summary>
+    [Theory]
+    [InlineData(80)]
+    [InlineData(72)]
+    public void GenerateBannerRows_LongOemName_PreservesEveryCharacter(int columns)
+    {
+        var rows = DotMatrixGenerator.GenerateBannerRows("LarfeGateway", columns);
+        var rendered = string.Join(Environment.NewLine, rows).Replace('+', '#') + Environment.NewLine;
+        Assert.Equal(DotMatrixGenerator.Generate("LARFEGATEWAY"), rendered);
+        Assert.All(rows, row => Assert.True(row.Length < columns));
+    }
+
+    /// <summary>窄窗口和未收录文字交由终端直接输出原名，避免截断或显示替代字形。</summary>
+    [Theory]
+    [InlineData("LarfeGateway", 71)]
+    [InlineData("工业网关", 120)]
+    public void GenerateBannerRows_CannotDrawCompleteName_RequestsPlainText(string name, int columns)
+    {
+        Assert.Empty(DotMatrixGenerator.GenerateBannerRows(name, columns));
+    }
 }

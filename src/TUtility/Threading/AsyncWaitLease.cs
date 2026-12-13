@@ -41,7 +41,7 @@ public readonly struct AsyncWaitLease<T> : IDisposable, IEquatable<AsyncWaitLeas
     /// <summary>只取消当前租期，旧取消操作不能跨请求生效。</summary>
     public void Cancel() => Set(WaitDataStatus.Canceled, default!);
 
-    /// <summary>超时队列携带完整租约，已出队的旧回调不能影响复用后的等待源。</summary>
+    /// <summary>到期快照携带完整租约，旧回调不能影响复用后的等待源。</summary>
     internal void Timeout() => Set(WaitDataStatus.Overtime, default!);
 
     /// <summary>尝试接管响应；返回假时响应仍归调用方所有。</summary>
@@ -57,10 +57,15 @@ public readonly struct AsyncWaitLease<T> : IDisposable, IEquatable<AsyncWaitLeas
     public ValueTask<WaitDataStatus> WaitAsync(CancellationToken token1, CancellationToken token2, CancellationToken token3 = default)
         => (_source ?? throw new ObjectDisposedException(nameof(AsyncWaitLease<T>))).WaitAsync(_generation, token1, token2, token3);
 
+    /// <summary>等待响应，取消和超时分别返回 <see cref="WaitDataStatus.Canceled"/> 和 <see cref="WaitDataStatus.Overtime"/>。</summary>
+    /// <remarks>与 <see cref="WaitAsync"/> 共用一次等待机会，返回的任务只可消费一次。仅成功后调用 <see cref="TakeCompletedData"/> 接管响应。</remarks>
+    public ValueTask<WaitDataStatus> WaitStatusAsync(CancellationToken token1 = default, CancellationToken token2 = default, CancellationToken token3 = default)
+        => (_source ?? throw new ObjectDisposedException(nameof(AsyncWaitLease<T>))).WaitAsync(_generation, token1, token2, token3, true);
+
     /// <summary>释放当前租期；重复释放或释放旧租约不会将同一等待源重复入池。</summary>
     public void Dispose() => _source?.Dispose(_generation);
 
-    /// <summary>按源和租期比较，使超时队列移除租约时不装箱，也不误删新请求。</summary>
+    /// <summary>按源和租期比较，签名相同的不同请求仍可区分。</summary>
     public bool Equals(AsyncWaitLease<T> other) => ReferenceEquals(_source, other._source) && _generation == other._generation;
 
     /// <summary>仅同一等待源的同一租期代表同一请求。</summary>

@@ -53,7 +53,7 @@ public class SystemTextJsonDateOnlyJsonConverter : JsonConverter<DateOnly>
     /// <param name="options"></param>
     public override void Write(Utf8JsonWriter writer, DateOnly value, JsonSerializerOptions options)
     {
-        writer.WriteStringValue(value.ToString(Format));
+        ConvertHelper.WriteJsonTime(writer, value, Format);
     }
 }
 
@@ -105,7 +105,7 @@ public class SystemTextJsonNullableDateOnlyJsonConverter : JsonConverter<DateOnl
     public override void Write(Utf8JsonWriter writer, DateOnly? value, JsonSerializerOptions options)
     {
         if (value == null) writer.WriteNullValue();
-        else writer.WriteStringValue(value.Value.ToString(Format));
+        else ConvertHelper.WriteJsonTime(writer, value.Value, Format);
     }
 }
 

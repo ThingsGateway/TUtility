@@ -5,10 +5,16 @@ namespace TUtility;
 public sealed partial class AsyncConcurrencyLimiter
 {
     /// <summary>同时承载无期限和定时等待的单次结果；结果消费后才能进入空闲池。</summary>
-    private sealed class Waiter : IValueTaskSource, IValueTaskSource<bool>
+    private sealed class Waiter : IValueTaskSource, IValueTaskSource<bool>, IThreadPoolWorkItem
     {
         private ManualResetValueTaskSourceCore<bool> _core;
         private readonly AsyncConcurrencyLimiter _owner;
+        /// <summary>默认调度直接排入本节点，保留单个消费者的回调和状态直到线程池取走。</summary>
+        private Action<object?>? _continuation;
+        /// <summary>与回调一同摘取，避免复用节点时保留上一次等待的状态。</summary>
+        private object? _continuationState;
+        /// <summary>两种等待接口和调度路径共用同一个续体登记资格。</summary>
+        private bool _continuationRegistered;
         /// <summary>取消登记必须在节点重新出租前完成注销。</summary>
         private CancellationTokenRegistration _registration;
         /// <summary>按需创建并复用的单次计时器，停用时仍可能存在迟到回调。</summary>
@@ -34,7 +40,11 @@ public sealed partial class AsyncConcurrencyLimiter
         }
 
         /// <summary>结果消费且取消回调退出后立即清除续接上下文和异常，避免空闲节点保留上一请求。</summary>
-        internal void Reset() => _core.Reset();
+        internal void Reset()
+        {
+            _continuationRegistered = false;
+            _core.Reset();
+        }
 
         /// <summary>登记取消及正超时；同步触发的取消可以在计时器启动前撤回当前节点。</summary>
         internal void Register(int millisecondsTimeout)
@@ -91,6 +101,8 @@ public sealed partial class AsyncConcurrencyLimiter
         {
             StopTimer();
             _core.SetResult(acquired);
+            if (_continuation is not null)
+                ThreadPool.UnsafeQueueUserWorkItem(this, preferLocal: true);
         }
 
         /// <summary>在队列锁内终止本次等待，保留原取消令牌。</summary>
@@ -98,6 +110,8 @@ public sealed partial class AsyncConcurrencyLimiter
         {
             StopTimer();
             _core.SetException(new OperationCanceledException(CancellationToken));
+            if (_continuation is not null)
+                ThreadPool.UnsafeQueueUserWorkItem(this, preferLocal: true);
         }
 
         /// <summary>失效截止点先于停用计时器，迟到回调只能观察到失效或新租约的截止点。</summary>
@@ -131,11 +145,36 @@ public sealed partial class AsyncConcurrencyLimiter
         ValueTaskSourceStatus IValueTaskSource.GetStatus(short token) => _core.GetStatus(token);
         /// <inheritdoc/>
         ValueTaskSourceStatus IValueTaskSource<bool>.GetStatus(short token) => _core.GetStatus(token);
-        /// <inheritdoc/>
-        void IValueTaskSource.OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags)
-            => _core.OnCompleted(continuation, state, token, flags);
-        /// <inheritdoc/>
-        void IValueTaskSource<bool>.OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags)
-            => _core.OnCompleted(continuation, state, token, flags);
+        /// <summary>在限制器锁内协调登记和完成，后到的一方异步派发。需要恢复上下文时由运行时处理。</summary>
+        public void OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags)
+        {
+            ArgumentNullException.ThrowIfNull(continuation);
+            lock (_owner._lock)
+            {
+                var status = _core.GetStatus(token);
+                if (_continuationRegistered)
+                    throw new InvalidOperationException("The continuation was already registered.");
+                _continuationRegistered = true;
+                if (flags == ValueTaskSourceOnCompletedFlags.None)
+                {
+                    _continuation = continuation;
+                    _continuationState = state;
+                    if (status != ValueTaskSourceStatus.Pending)
+                        ThreadPool.UnsafeQueueUserWorkItem(this, preferLocal: true);
+                    return;
+                }
+            }
+            _core.OnCompleted(continuation, state, token, flags);
+        }
+
+        /// <summary>调用前摘取全部状态，消费者可能在回调内归还并再次租用当前节点。</summary>
+        void IThreadPoolWorkItem.Execute()
+        {
+            var continuation = _continuation!;
+            var state = _continuationState;
+            _continuation = null;
+            _continuationState = null;
+            continuation(state);
+        }
     }
 }
