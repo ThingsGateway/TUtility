@@ -14,7 +14,7 @@ TGateway 生态的通用基础设施、应用启动约定和编译期工具。
 
 </div>
 
-开发手册：[中文](https://common.thingsgateway.cn/docs/utility/) · [English](https://common.thingsgateway.cn/en/docs/utility/) · [快速开始](https://common.thingsgateway.cn/docs/utility/quickstart/) · [API 参考](https://common.thingsgateway.cn/docs/utility/reference/)。
+开发手册：[中文](https://common.thingsgateway.cn/docs/utility/) · [English](https://common.thingsgateway.cn/en/docs/utility/) · [快速开始](https://common.thingsgateway.cn/docs/utility/quickstart/) · [API 参考](https://common.thingsgateway.cn/docs/utility/reference/) · [更新日志](https://common.thingsgateway.cn/docs/utility/changelog/) · [Changelog](https://common.thingsgateway.cn/en/docs/utility/changelog/)。
 
 ## 项目简介
 

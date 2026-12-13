@@ -34,7 +34,7 @@ public class AsyncConcurrencyLimiterTests
     public async Task WaitAsync_WithinLimit_ShouldCompleteImmediately()
     {
         var limiter = new AsyncConcurrencyLimiter(5);
-        var task = limiter.WaitAsync();
+        var task = limiter.WaitAsync(TestContext.Current.CancellationToken);
         Assert.True(task.IsCompletedSuccessfully);
         limiter.Dispose();
     }
@@ -44,10 +44,10 @@ public class AsyncConcurrencyLimiterTests
     {
         var limiter = new AsyncConcurrencyLimiter(2);
 
-        await limiter.WaitAsync();
-        await limiter.WaitAsync();
+        await limiter.WaitAsync(TestContext.Current.CancellationToken);
+        await limiter.WaitAsync(TestContext.Current.CancellationToken);
 
-        var task = limiter.WaitAsync();
+        var task = limiter.WaitAsync(TestContext.Current.CancellationToken);
         Assert.False(task.IsCompleted);
 
         limiter.Release();
@@ -61,9 +61,9 @@ public class AsyncConcurrencyLimiterTests
     {
         var limiter = new AsyncConcurrencyLimiter(1);
 
-        await limiter.WaitAsync();
+        await limiter.WaitAsync(TestContext.Current.CancellationToken);
 
-        var task = limiter.WaitAsync();
+        var task = limiter.WaitAsync(TestContext.Current.CancellationToken);
         Assert.False(task.IsCompleted);
 
         limiter.Release();
@@ -78,7 +78,7 @@ public class AsyncConcurrencyLimiterTests
         var limiter = new AsyncConcurrencyLimiter(1);
         var results = new List<int>();
 
-        await limiter.WaitAsync();
+        await limiter.WaitAsync(TestContext.Current.CancellationToken);
 
         var tasks = new List<Task>();
         for (int i = 0; i < 5; i++)
@@ -86,7 +86,7 @@ public class AsyncConcurrencyLimiterTests
             var index = i;
             tasks.Add(item: Task.Run(async () =>
             {
-                await limiter.WaitAsync();
+                await limiter.WaitAsync(TestContext.Current.CancellationToken);
                 results.Add(index);
                 limiter.Release();
             }, TestContext.Current.CancellationToken));
@@ -118,7 +118,7 @@ public class AsyncConcurrencyLimiterTests
         var limiter = new AsyncConcurrencyLimiter(5);
         limiter.Dispose();
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => limiter.WaitAsync().AsTask());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => limiter.WaitAsync(TestContext.Current.CancellationToken).AsTask());
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public class AsyncConcurrencyLimiterTests
 
         var tasks = Enumerable.Range(0, 100).Select(async _ =>
         {
-            await limiter.WaitAsync();
+            await limiter.WaitAsync(TestContext.Current.CancellationToken);
 
             lock (lockObj)
             {
@@ -152,7 +152,7 @@ public class AsyncConcurrencyLimiterTests
                 maxObservedCount = Math.Max(maxObservedCount, currentCount);
             }
 
-            await Task.Delay(10);
+            await Task.Delay(10, TestContext.Current.CancellationToken);
 
             lock (lockObj)
             {

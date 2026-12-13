@@ -1,6 +1,4 @@
-﻿using System.Diagnostics;
-
-namespace System.Collections.Concurrent
+﻿namespace System.Collections.Concurrent
 {
     internal static class Util
     {

@@ -1,6 +1,4 @@
-﻿using System.Diagnostics;
-
-namespace TUtility.PooledAwait.Internal
+﻿namespace TUtility.PooledAwait.Internal
 {
     internal static class Counters
     {

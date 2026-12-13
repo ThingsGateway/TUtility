@@ -95,8 +95,14 @@ public sealed class PooledExecutionContextTests
             var bytes = GC.GetTotalAllocatedBytes(true) - before;
             TestContext.Current.TestOutputHelper!.WriteLine(JsonSerializer.Serialize(new
             {
-                operation = "pooled-continuation-context", withContext, window, count, bytes,
-                bytesPerResume = bytes / (double)count, elapsed, mismatches,
+                operation = "pooled-continuation-context",
+                withContext,
+                window,
+                count,
+                bytes,
+                bytesPerResume = bytes / (double)count,
+                elapsed,
+                mismatches,
                 collections = new[] { GC.CollectionCount(0) - gen0, GC.CollectionCount(1) - gen1, GC.CollectionCount(2) - gen2 }
             }));
             Assert.Equal(0, mismatches);

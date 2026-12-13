@@ -1,4 +1,5 @@
 using TUtility.PooledAwait;
+
 using Xunit;
 
 namespace TUtility.Test.CommonTest;
@@ -21,7 +22,7 @@ public class ValueTaskCompletionSourceTests
         Assert.InRange(await source.Task, 0, 31);
         Assert.Equal(source, copy);
         Assert.False(source.TrySetException(new InvalidOperationException()));
-        Assert.False(source.TrySetCanceled());
+        Assert.False(source.TrySetCanceled(TestContext.Current.CancellationToken));
         Assert.Throws<InvalidOperationException>(() => source.SetResult(99));
     }
 
@@ -49,7 +50,7 @@ public class ValueTaskCompletionSourceTests
         var empty = default(ValueTaskCompletionSource<int>);
         Assert.True(empty.IsNull);
         Assert.False(empty.TrySetResult(1));
-        Assert.False(empty.TrySetCanceled());
+        Assert.False(empty.TrySetCanceled(TestContext.Current.CancellationToken));
         Assert.False(empty.TrySetException(new InvalidOperationException()));
     }
 }

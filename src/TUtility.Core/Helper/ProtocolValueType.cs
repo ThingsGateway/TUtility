@@ -18,7 +18,8 @@ public static class ProtocolValueType
                 JsonValueKind.Number when json.TryGetInt64(out _) => DataTypeEnum.Int64,
                 JsonValueKind.Number when json.TryGetUInt64(out _) => DataTypeEnum.UInt64,
                 JsonValueKind.Number when json.TryGetDecimal(out _) => DataTypeEnum.Decimal,
-                JsonValueKind.Number => DataTypeEnum.Double, _ => DataTypeEnum.Object
+                JsonValueKind.Number => DataTypeEnum.Double,
+                _ => DataTypeEnum.Object
             };
         }
         var type = value.GetType();

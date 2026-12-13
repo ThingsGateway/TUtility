@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace TUtility.Internal;
 
 /// <summary>向系统诊断输出基础组件消息，由集成程序集按需接入业务日志。</summary>

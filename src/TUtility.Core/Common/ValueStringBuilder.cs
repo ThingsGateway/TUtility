@@ -4,7 +4,6 @@
 // 注意：本文件核心实现来源于 .NET Runtime（MIT 协议），已经过官方充分性能优化。
 // 这里仅在不改变行为和性能的前提下，增加中文注释，便于阅读和维护。
 
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 

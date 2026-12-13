@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+
 using Xunit;
 
 namespace TUtility.Test.CommonTest;
@@ -143,7 +144,7 @@ public sealed class AsyncConcurrencyLimiterCancellationTests
     private static WeakReference RegisterPayloadContinuation(AsyncConcurrencyLimiter signal, TaskCompletionSource completed)
     {
         var payload = new byte[1024 * 1024];
-        var awaiter = signal.WaitAsync().GetAwaiter();
+        var awaiter = signal.WaitAsync(TestContext.Current.CancellationToken).GetAwaiter();
         awaiter.UnsafeOnCompleted(() =>
         {
             try
@@ -165,7 +166,7 @@ public sealed class AsyncConcurrencyLimiterCancellationTests
     public void RepeatedCancelableWaits_ReuseConsumedNodes()
     {
         using var gate = new AsyncConcurrencyLimiter(1);
-        using var lifetime = new CancellationTokenSource();
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         for (var i = 0; i < 1000; i++) WaitOnce();
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 10000; i++) WaitOnce();
@@ -176,7 +177,7 @@ public sealed class AsyncConcurrencyLimiterCancellationTests
         /// <summary>先占满再排队，交付并消费结果后才归还许可，保证每轮都经过等待节点。</summary>
         void WaitOnce()
         {
-            gate.WaitAsync().GetAwaiter().GetResult();
+            gate.WaitAsync(lifetime.Token).GetAwaiter().GetResult();
             var waiting = gate.WaitAsync(1000, lifetime.Token);
             gate.Release();
             if (!waiting.GetAwaiter().GetResult()) throw new InvalidOperationException("Unexpected timeout.");
@@ -329,7 +330,7 @@ public sealed class AsyncConcurrencyLimiterCancellationTests
         gate.Dispose();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await indefinite);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await timed);
-        Assert.Throws<ObjectDisposedException>(() => gate.WaitAsync());
+        Assert.Throws<ObjectDisposedException>(() => gate.WaitAsync(TestContext.Current.CancellationToken));
         gate.Release();
     }
 

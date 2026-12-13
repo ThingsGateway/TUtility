@@ -4,7 +4,6 @@
 
 #nullable disable
 
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
 namespace System.Collections.Concurrent

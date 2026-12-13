@@ -50,7 +50,8 @@ public sealed class PooledContinuationMatrixTests
             Interlocked.Increment(ref finished);
             if (failure != null) throw failure;
             return 73;
-        }) { ExpectedError = failure };
+        })
+        { ExpectedError = failure };
         var task = operation.Start(builder);
         if (path == "Completed") Assert.Null(resume);
         else
@@ -94,7 +95,8 @@ public sealed class PooledContinuationMatrixTests
         (string? Value, bool Suppressed, bool Scheduled)? actual = null, expected = null;
         Action? post = null;
         using var op = new PooledAwaitOperation(target == "Post" ? "Post" : "Yield",
-            callback => post = callback, () => { actual = Observe(); return 1; }) { ExpectedError = sentinel };
+            callback => post = callback, () => { actual = Observe(); return 1; })
+        { ExpectedError = sentinel };
 
         (string?, bool, bool) Observe() => (ambient.Value, ExecutionContext.IsFlowSuppressed(), TaskScheduler.Current == scheduler);
         async Task Native()

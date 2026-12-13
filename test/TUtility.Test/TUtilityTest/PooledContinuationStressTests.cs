@@ -55,7 +55,8 @@ public sealed class PooledContinuationStressTests
                         if (ambient.Value != id) throw new InvalidOperationException($"Unexpected identity for {id}.");
                         Interlocked.Increment(ref done[i]);
                         return id;
-                    }) { Resumed = () => Interlocked.Increment(ref calls[i]), ExpectedError = failure };
+                    })
+                    { Resumed = () => Interlocked.Increment(ref calls[i]), ExpectedError = failure };
                     pending[i] = op.Start(builder);
                     Volatile.Write(ref started[i], 1);
                 });
