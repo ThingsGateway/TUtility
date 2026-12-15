@@ -5,9 +5,10 @@ namespace TUtility;
 
 public partial class MachineInfo
 {
+    /// <summary>优先读取发行版文件，仅在缺少名称时等待系统命令，再补全设备标识。</summary>
     private void LoadLinuxInfo()
     {
-        var str = GetLinuxName();
+        var str = GetLinuxName(_stopping.Token);
         if (!string.IsNullOrEmpty(str)) OSName = str;
 
         var device = ReadDeviceInfo();
@@ -123,7 +124,10 @@ public partial class MachineInfo
 
     /// <summary>优先读取发行版名称；缺少标准名称时通过有三秒期限的系统命令补充。</summary>
     /// <returns></returns>
-    public static String? GetLinuxName()
+    public static String? GetLinuxName() => GetLinuxName(CancellationToken.None);
+
+    /// <summary>优先读取发行版文件，实例释放时取消备用的内核查询。</summary>
+    private static string? GetLinuxName(CancellationToken token)
     {
         const string fr = "/etc/redhat-release";
         if (TryRead(fr, out var value)) return value;
@@ -135,7 +139,7 @@ public partial class MachineInfo
         if (TryRead(sr, out value) && value.SplitAsDictionary("=", "\n", true).TryGetValue("PRETTY_NAME", out var name)
             && !string.IsNullOrWhiteSpace(name)) return name.Trim();
 
-        var uname = ProcessHelper.Execute("uname", "-sr", 3_000, false)?.Trim();
+        var uname = ProcessHelper.Execute("uname", "-sr", 3_000, false, null, token)?.Trim();
         if (!String.IsNullOrEmpty(uname))
         {
             // 支持Android系统名

@@ -1,8 +1,7 @@
+using Microsoft.Extensions.Logging;
+
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using System.Text.Json.Serialization;
-
-using TouchSocket.Core;
 
 using TUtility.Internal;
 using TUtility.Json.Extension;
@@ -18,9 +17,9 @@ internal static class TouchSocketJsonRegistration
     [ModuleInitializer]
     internal static void Initialize()
     {
-        SystemTextJsonService.AddDefaultConverter(new JsonStringEnumConverter<LogLevel>());
-        CoreTrace.Filter = static level => XTrace.Log.LogLevel <= GetLogLevel(level);
-        CoreTrace.Writer = static (level, message, error) => XTrace.Log.Log(GetLogLevel(level), null, message ?? error?.Message, error);
+        SystemTextJsonService.AddDefaultConverter(new LogLevelJsonConverter());
+        CoreTrace.Filter = static level => XTrace.Log.IsEnabled(GetLogLevel(level));
+        CoreTrace.Writer = static (level, message, error) => XTrace.Log.LogSource(GetLogLevel(level), null, message ?? error?.Message ?? string.Empty, error);
     }
 
     /// <summary>将系统诊断等级映射到业务日志等级。</summary>
@@ -29,7 +28,7 @@ internal static class TouchSocketJsonRegistration
         TraceEventType.Critical => LogLevel.Critical,
         TraceEventType.Error => LogLevel.Error,
         TraceEventType.Warning => LogLevel.Warning,
-        TraceEventType.Information => LogLevel.Info,
+        TraceEventType.Information => LogLevel.Information,
         _ => LogLevel.Debug
     };
 }

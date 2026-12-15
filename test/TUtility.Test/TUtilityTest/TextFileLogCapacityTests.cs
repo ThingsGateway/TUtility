@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -24,19 +26,19 @@ public sealed class TextFileLogCapacityTests(ITestOutputHelper output)
         Directory.CreateDirectory(root);
         await using var log = TextFileLog.Create(root, "lifetime.log");
         log.MaxMegabytes = 0;
-        log.LogLevel = LogLevel.Info;
-        log.Log(LogLevel.Info, null!, "before-stop", null!);
+        log.LogLevel = LogLevel.Information;
+        log.Log(LogLevel.Information, null!, "before-stop", null!);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
         var source = new BlockingLogSource(entered, release, TestContext.Current.CancellationToken);
-        var writing = Task.Run(() => log.Log(LogLevel.Info, source, "during-formatting", null!), TestContext.Current.CancellationToken);
+        var writing = Task.Run(() => log.Log(LogLevel.Information, source, "during-formatting", null!), TestContext.Current.CancellationToken);
         try
         {
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             await log.SafeDisposeAsync().WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
             release.Set();
             await writing.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            log.Log(LogLevel.Info, null!, "after-stop", null!);
+            log.Log(LogLevel.Information, null!, "after-stop", null!);
             Assert.Equal(0, log.PendingCount);
             Assert.Equal(0, log.DroppedCount);
             var lines = File.ReadAllLines(Path.Combine(root, "lifetime.log"));
@@ -61,16 +63,16 @@ public sealed class TextFileLogCapacityTests(ITestOutputHelper output)
         await using var log = TextFileLog.Create(root, "blocked.log");
         log.MaxMegabytes = 0;
         log.QueueCapacity = 4;
-        log.LogLevel = LogLevel.Info;
+        log.LogLevel = LogLevel.Information;
         try
         {
             using (var blocked = File.Open(Path.Combine(root, "blocked.log"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
             {
                 for (var index = 0; index < 4; index++)
-                    log.Log(LogLevel.Info, null!, "accepted/" + index, null!);
+                    log.Log(LogLevel.Information, null!, "accepted/" + index, null!);
                 Assert.Equal(4, log.PendingCount);
                 log.QueueCapacity = 2;
-                log.Log(LogLevel.Info, null!, "over-budget", null!);
+                log.Log(LogLevel.Information, null!, "over-budget", null!);
                 Assert.Equal(4, log.PendingCount);
                 Assert.Equal(1, log.DroppedCount);
                 log.FileFormat = "recovered.log";
@@ -78,7 +80,7 @@ public sealed class TextFileLogCapacityTests(ITestOutputHelper output)
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
             while (log.PendingCount != 0) await Task.Delay(10, timeout.Token);
-            log.Log(LogLevel.Info, null!, "after-drain", null!);
+            log.Log(LogLevel.Information, null!, "after-drain", null!);
             await log.SafeDisposeAsync();
             var messages = File.ReadAllLines(Path.Combine(root, "recovered.log")).Select(line => line.Split('\t')[3]);
             Assert.Equal(new[] { "accepted/0", "accepted/1", "accepted/2", "accepted/3", "after-drain" }, messages);
@@ -102,7 +104,7 @@ public sealed class TextFileLogCapacityTests(ITestOutputHelper output)
         Directory.CreateDirectory(root);
         await using var log = TextFileLog.Create(root, "load.log");
         log.MaxMegabytes = 0;
-        log.LogLevel = LogLevel.Info;
+        log.LogLevel = LogLevel.Information;
         try
         {
             var allocated = GC.GetTotalAllocatedBytes(false);
@@ -110,7 +112,7 @@ public sealed class TextFileLogCapacityTests(ITestOutputHelper output)
             await Task.WhenAll(Enumerable.Range(0, 4).Select(producer => Task.Run(() =>
             {
                 for (var index = producer; index < count; index += 4)
-                    log.Log(LogLevel.Info, null!, "load/" + index + "/" + new string('x', 128), null!);
+                    log.Log(LogLevel.Information, null!, "load/" + index + "/" + new string('x', 128), null!);
             }, TestContext.Current.CancellationToken)));
             await log.SafeDisposeAsync();
             watch.Stop();
@@ -139,7 +141,7 @@ public sealed class TextFileLogCapacityTests(ITestOutputHelper output)
         await using var log = TextFileLog.Create(root, "blocked.log");
         log.MaxMegabytes = 0;
         log.QueueCapacity = capacity;
-        log.LogLevel = LogLevel.Info;
+        log.LogLevel = LogLevel.Information;
         try
         {
             using (var blocked = File.Open(Path.Combine(root, "blocked.log"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
@@ -147,7 +149,7 @@ public sealed class TextFileLogCapacityTests(ITestOutputHelper output)
                 await Task.WhenAll(Enumerable.Range(0, 8).Select(producer => Task.Run(() =>
                 {
                     for (var index = producer; index < count; index += 8)
-                        log.Log(LogLevel.Info, null!, "parallel/" + index, null!);
+                        log.Log(LogLevel.Information, null!, "parallel/" + index, null!);
                 }, TestContext.Current.CancellationToken)));
                 Assert.Equal(capacity, log.PendingCount);
                 Assert.Equal(count - capacity, log.DroppedCount);
@@ -156,7 +158,7 @@ public sealed class TextFileLogCapacityTests(ITestOutputHelper output)
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
             while (log.PendingCount != 0) await Task.Delay(10, timeout.Token);
-            log.Log(LogLevel.Info, null!, "after-recovery", null!);
+            log.Log(LogLevel.Information, null!, "after-recovery", null!);
             await log.SafeDisposeAsync();
             var lines = File.ReadAllLines(Path.Combine(root, "recovered.log"));
             var received = lines.Where(line => line.Contains("parallel/", StringComparison.Ordinal)).ToArray();
@@ -190,9 +192,9 @@ public sealed class TextFileLogCapacityTests(ITestOutputHelper output)
             using (var blocked = File.Open(Path.Combine(root, "blocked.log"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
             {
                 log = TextFileLog.Create(root);
-                log.LogLevel = LogLevel.Info;
+                log.LogLevel = LogLevel.Information;
                 for (var index = 0; index < count; index++)
-                    log.Log(LogLevel.Info, null!, "burst/" + index, null!);
+                    log.Log(LogLevel.Information, null!, "burst/" + index, null!);
                 log.FileFormat = "recovered.log";
             }
             await log.SafeDisposeAsync();

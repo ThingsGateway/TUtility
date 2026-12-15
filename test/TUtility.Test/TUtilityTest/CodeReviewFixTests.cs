@@ -343,19 +343,25 @@ public class CodeReviewFixTests
     public async Task SmartTriggerScheduler_ShouldContinueAfterException()
     {
         var callCount = 0;
-        var scheduler = new SmartTriggerScheduler(async ct =>
+        var firstCall = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var retry = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scheduler = new SmartTriggerScheduler(_ =>
         {
-            callCount++;
-            if (callCount == 1) throw new InvalidOperationException("test exception");
+            if (Interlocked.Increment(ref callCount) == 1)
+            {
+                firstCall.SetResult();
+                return Task.FromException(new InvalidOperationException("test exception"));
+            }
+            retry.TrySetResult();
+            return Task.CompletedTask;
         }, TimeSpan.FromMilliseconds(50));
 
-        scheduler.Trigger(TestContext.Current.CancellationToken);
-        await Task.Delay(150, TestContext.Current.CancellationToken);
-
-        scheduler.Trigger(TestContext.Current.CancellationToken);
-        await Task.Delay(150, TestContext.Current.CancellationToken);
-
-        Assert.True(callCount >= 2, $"Expected at least 2 calls, got {callCount}");
+        var token = TestContext.Current.CancellationToken;
+        scheduler.Trigger(token);
+        await firstCall.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+        scheduler.Trigger(token);
+        await retry.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+        Assert.Equal(2, Volatile.Read(ref callCount));
     }
 
     [Fact]

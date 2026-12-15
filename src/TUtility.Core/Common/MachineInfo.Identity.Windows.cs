@@ -33,7 +33,9 @@ public partial class MachineInfo
             + "OSName=[string]$os.Caption;OSVersion=[string]$os.Version;Serial=[string]$bios.SerialNumber;"
             + "Board=[string]$board.SerialNumber;DiskID=[string](($disks.SerialNumber|Sort-Object)-join ',')}|ConvertTo-Json -Compress";
         var executable = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
-        var result = ReadHealthCommandAsync(executable, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script))], _stopping.Token).GetAwaiter().GetResult();
+        var result = ReadHealthCommand(executable,
+            ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script))],
+            _stopping.Token);
         if (result.Output == null || result.Status != HealthReadStatus.Ok) return;
         try
         {

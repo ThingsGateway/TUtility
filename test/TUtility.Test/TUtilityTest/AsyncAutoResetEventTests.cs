@@ -204,7 +204,7 @@ public class AsyncAutoResetEventTests
     }
 
     [Fact]
-    public async Task SetAll_NoWaiters_ShouldNotThrow()
+    public void SetAll_NoWaiters_ShouldNotThrow()
     {
         var evt = new AsyncAutoResetEvent();
         var exception = Record.Exception(() => evt.SetAll());

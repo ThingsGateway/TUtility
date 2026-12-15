@@ -1,6 +1,6 @@
-﻿using System.Text.Json;
+﻿using Microsoft.Extensions.Logging;
 
-using TouchSocket.Core;
+using System.Text.Json;
 
 using Xunit;
 
@@ -38,7 +38,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var log = TextFileLog.Create(_testLogDir);
         log.LogLevel = LogLevel.Trace;
 
-        log.Log(LogLevel.Info, null, "Test message", null);
+        log.Log(LogLevel.Information, null, "Test message", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -49,7 +49,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         Assert.True(logResult.IsSuccess);
         Assert.Single(logResult.Content!);
         Assert.Equal("Test message", logResult.Content![0].Message);
-        Assert.Equal(LogLevel.Info, logResult.Content![0].LogLevel);
+        Assert.Equal(LogLevel.Information, logResult.Content![0].LogLevel);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         log.LogLevel = LogLevel.Trace;
 
         log.Log(LogLevel.Debug, null, "Debug message", null);
-        log.Log(LogLevel.Info, null, "Info message", null);
+        log.Log(LogLevel.Information, null, "Info message", null);
         log.Log(LogLevel.Warning, null, "Warning message", null);
         log.Log(LogLevel.Error, null, "Error message", null);
 
@@ -84,7 +84,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         log.LogLevel = LogLevel.Trace;
 
         log.Log(LogLevel.Debug, null, "Debug message", null);
-        log.Log(LogLevel.Info, null, "Info message", null);
+        log.Log(LogLevel.Information, null, "Info message", null);
         log.Log(LogLevel.Warning, null, "Warning message", null);
         log.Log(LogLevel.Error, null, "Error message", null);
 
@@ -159,7 +159,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var log = TextFileLog.Create(_testLogDir);
         log.LogLevel = LogLevel.Trace;
 
-        log.Log(LogLevel.Info, null, "Message with\ttab", null);
+        log.Log(LogLevel.Information, null, "Message with\ttab", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -178,7 +178,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var log = TextFileLog.Create(_testLogDir);
         log.LogLevel = LogLevel.Trace;
 
-        log.Log(LogLevel.Info, null, "Message with\nnewline", null);
+        log.Log(LogLevel.Information, null, "Message with\nnewline", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -197,7 +197,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var log = TextFileLog.Create(_testLogDir);
         log.LogLevel = LogLevel.Trace;
 
-        log.Log(LogLevel.Info, null, "Message with\rcarriage return", null);
+        log.Log(LogLevel.Information, null, "Message with\rcarriage return", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -216,7 +216,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var log = TextFileLog.Create(_testLogDir);
         log.LogLevel = LogLevel.Trace;
 
-        log.Log(LogLevel.Info, null, "Message with\\backslash", null);
+        log.Log(LogLevel.Information, null, "Message with\\backslash", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -235,7 +235,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var log = TextFileLog.Create(_testLogDir);
         log.LogLevel = LogLevel.Trace;
 
-        log.Log(LogLevel.Info, null, "Mixed:\t\\tab\nnewline\rcr\\backslash", null);
+        log.Log(LogLevel.Information, null, "Mixed:\t\\tab\nnewline\rcr\\backslash", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -260,7 +260,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         var jsonData = new { Name = "Test", Value = 123, Items = new[] { 1, 2, 3 } };
         var json = JsonSerializer.Serialize(jsonData);
-        log.Log(LogLevel.Info, null, $"JSON: {json}", null);
+        log.Log(LogLevel.Information, null, $"JSON: {json}", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -293,7 +293,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
             }
         };
         var json = JsonSerializer.Serialize(complexObject);
-        log.Log(LogLevel.Info, null, $"Complex: {json}", null);
+        log.Log(LogLevel.Information, null, $"Complex: {json}", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -316,7 +316,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var log = TextFileLog.Create(_testLogDir);
         log.LogLevel = LogLevel.Trace;
 
-        log.Log(LogLevel.Info, null, $"Int: {int.MaxValue}, Double: {3.14159}, Decimal: {decimal.MaxValue}", null);
+        log.Log(LogLevel.Information, null, $"Int: {int.MaxValue}, Double: {3.14159}, Decimal: {decimal.MaxValue}", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -339,7 +339,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         var now = DateTime.UtcNow;
         var utcNow = DateTime.UtcNow;
-        log.Log(LogLevel.Info, null, $"Local: {now:O}, UTC: {utcNow:O}", null);
+        log.Log(LogLevel.Information, null, $"Local: {now:O}, UTC: {utcNow:O}", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -360,7 +360,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         log.LogLevel = LogLevel.Trace;
 
         var guid = Guid.NewGuid();
-        log.Log(LogLevel.Info, null, $"GUID: {guid}", null);
+        log.Log(LogLevel.Information, null, $"GUID: {guid}", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -383,7 +383,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var log = TextFileLog.Create(_testLogDir);
         log.LogLevel = LogLevel.Trace;
 
-        log.Log(LogLevel.Info, null, "中文测试 日本語 한국어 العربية עברית", null);
+        log.Log(LogLevel.Information, null, "中文测试 日本語 한국어 العربية עברית", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -404,7 +404,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var log = TextFileLog.Create(_testLogDir);
         log.LogLevel = LogLevel.Trace;
 
-        log.Log(LogLevel.Info, null, "Emoji: 😀 🎉 🚀 ✅ ❌", null);
+        log.Log(LogLevel.Information, null, "Emoji: 😀 🎉 🚀 ✅ ❌", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -429,7 +429,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var log = TextFileLog.Create(_testLogDir);
         log.LogLevel = LogLevel.Trace;
 
-        log.Log(LogLevel.Info, null, "", null);
+        log.Log(LogLevel.Information, null, "", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -449,7 +449,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         log.LogLevel = LogLevel.Trace;
 
         var longMessage = new string('A', 10000);
-        log.Log(LogLevel.Info, null, longMessage, null);
+        log.Log(LogLevel.Information, null, longMessage, null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -474,7 +474,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         for (int i = 0; i < 5; i++)
         {
-            log.Log(LogLevel.Info, null, $"Message {i}", null);
+            log.Log(LogLevel.Information, null, $"Message {i}", null);
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
 
@@ -502,7 +502,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         for (int i = 0; i < 100; i++)
         {
-            log.Log(LogLevel.Info, null, $"Message {i}", null);
+            log.Log(LogLevel.Information, null, $"Message {i}", null);
         }
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
@@ -534,7 +534,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
             {
                 for (int i = 0; i < messagesPerTask; i++)
                 {
-                    log.Log(LogLevel.Info, null, $"Task{taskId}_Message{i}", null);
+                    log.Log(LogLevel.Information, null, $"Task{taskId}_Message{i}", null);
                 }
             });
         });
@@ -560,7 +560,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var log = TextFileLog.Create(_testLogDir);
         log.LogLevel = LogLevel.Trace;
 
-        log.Log(LogLevel.Info, null, "First message", null);
+        log.Log(LogLevel.Information, null, "First message", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -571,7 +571,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         Assert.True(logResult1.IsSuccess);
         Assert.Single(logResult1.Content!);
 
-        log.Log(LogLevel.Info, null, "Second message", null);
+        log.Log(LogLevel.Information, null, "Second message", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -590,7 +590,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
         var log = TextFileLog.Create(_testLogDir);
         log.LogLevel = LogLevel.Trace;
 
-        log.Log(LogLevel.Info, null, "Test message", null);
+        log.Log(LogLevel.Information, null, "Test message", null);
 
         await Task.Delay(1500, TestContext.Current.CancellationToken);
 
@@ -603,7 +603,7 @@ public class TextFileLogReaderIntegrationTests : IDisposable
 
         var logData = logResult.Content![0];
         Assert.NotNull(logData.LogTime);
-        Assert.Equal(LogLevel.Info, logData.LogLevel);
+        Assert.Equal(LogLevel.Information, logData.LogLevel);
         Assert.Equal("Test message", logData.Message);
         Assert.Null(logData.ExceptionString);
     }

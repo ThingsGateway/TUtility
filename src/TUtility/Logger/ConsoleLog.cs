@@ -1,4 +1,6 @@
-﻿using System.Text;
+﻿using Microsoft.Extensions.Logging;
+
+using System.Text;
 using System.Text.Json.Serialization;
 
 using TouchSocket.Core;
@@ -22,7 +24,7 @@ public class ConsoleLog : Logger
     }
 
     /// <summary>控制台日志等级。优先使用ConsoleLogLevel，为空时回退到全局LogLevel</summary>
-    [JsonConverter(typeof(JsonStringEnumConverter<LogLevel>))]
+    [JsonConverter(typeof(LogLevelJsonConverter))]
     public override LogLevel LogLevel
     {
         get
@@ -65,7 +67,7 @@ public class ConsoleLog : Logger
 
                 Console.ForegroundColor = e.level switch
                 {
-                    LogLevel.Info => ConsoleColor.Green,
+                    LogLevel.Information => ConsoleColor.Green,
                     LogLevel.Warning => ConsoleColor.Yellow,
                     LogLevel.Error => ConsoleColor.Red,
                     _ => oldColor

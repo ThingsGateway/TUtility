@@ -387,7 +387,7 @@ public class TextFileLog : Logger
 
                     foreach (var item in fis)
                     {
-                        WriteLog(TouchSocket.Core.LogLevel.Info, null, string.Format("The log file has reached the maximum limit of {0}, delete {1}, size {2:N0} Byte", Backups, item.Name, item.Length), null);
+                        WriteLog(Microsoft.Extensions.Logging.LogLevel.Information, null, string.Format("The log file has reached the maximum limit of {0}, delete {1}, size {2:N0} Byte", Backups, item.Name, item.Length), null);
                         try
                         {
                             item.Delete();
@@ -435,7 +435,7 @@ public class TextFileLog : Logger
     /// <param name="source">日志来源。</param>
     /// <param name="message">日志消息。</param>
     /// <param name="exception">异常信息。</param>
-    protected virtual void WriteLog(TouchSocket.Core.LogLevel logLevel, object? source, string message, Exception? exception)
+    protected virtual void WriteLog(Microsoft.Extensions.Logging.LogLevel logLevel, object? source, string message, Exception? exception)
     {
         if (!Check()) return;
 
@@ -492,7 +492,7 @@ public class TextFileLog : Logger
             .Replace("\r", "\\r");
     }
     /// <inheritdoc/>
-    public override void Log(TouchSocket.Core.LogLevel logLevel, object source, string message, Exception exception)
+    public override void Log(Microsoft.Extensions.Logging.LogLevel logLevel, object source, string message, Exception exception)
     {
         if (logLevel < LogLevel)
         {

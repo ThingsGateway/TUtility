@@ -1,17 +1,17 @@
-﻿using System.ComponentModel;
-using System.Text.Json.Serialization;
+﻿using Microsoft.Extensions.Logging;
 
-using TouchSocket.Core;
+using System.ComponentModel;
+using System.Text.Json.Serialization;
 
 namespace TUtility.Log;
 
 /// <summary>日志基类。提供日志的基本实现</summary>
 [EditorBrowsable(EditorBrowsableState.Advanced)]
-public abstract class Logger : SafetyAsyncDisposableObject, ILog
+public abstract class Logger : SafetyAsyncDisposableObject, ILogger
 {
     private LogLevel? _Level;
-    /// <summary>日志等级，只输出大于等于该级别的日志，默认Info</summary>
-    [JsonConverter(typeof(JsonStringEnumConverter<LogLevel>))]
+    /// <summary>日志等级，只输出大于等于该级别的日志，默认 Information</summary>
+    [JsonConverter(typeof(LogLevelJsonConverter))]
     public virtual LogLevel LogLevel
     {
         get
@@ -20,6 +20,19 @@ public abstract class Logger : SafetyAsyncDisposableObject, ILog
             return LoggerOptions.Current.LogLevel;
         }
         set { _Level = value; }
+    }
+
+    /// <summary>在设备报文和日志状态格式化之前判断当前输出等级。</summary>
+    public virtual bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel && logLevel != LogLevel.None;
+
+    /// <summary>本地日志使用显式来源，不保留异步作用域状态。</summary>
+    public virtual IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    /// <summary>只格式化已启用的记录，保留事件名称和原始异常。</summary>
+    public virtual void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    {
+        if (IsEnabled(logLevel))
+            Log(logLevel, eventId.Name!, formatter(state, exception), exception!);
     }
 
     /// <summary>日期时间格式</summary>
@@ -56,6 +69,9 @@ public abstract class Logger : SafetyAsyncDisposableObject, ILog
 
     sealed class NullLogger : Logger
     {
+        /// <summary>空输出无需生成日志正文。</summary>
+        public override bool IsEnabled(LogLevel logLevel) => false;
+
         public override void Log(LogLevel logLevel, object source, string message, Exception exception)
         {
         }

@@ -5,6 +5,7 @@ using Xunit;
 namespace TUtility.Test.CommonTest;
 
 /// <summary>覆盖容器预算和处理器计数的边界，防止资源整理引入虚假可用量与重复计费。</summary>
+[Collection("Process execution")]
 public sealed class MachineResourceTests
 {
     /// <summary>控制组零使用仍受限额约束，超限与主机压力均不能造成无符号下溢。</summary>
@@ -28,13 +29,21 @@ public sealed class MachineResourceTests
         Assert.Null(MachineInfo.ParseCpuTime("cpu 9223372036854775807 1 0 0"));
     }
 
-    /// <summary>全局身份初始化只发布一个完整实例，避免并发启动重复运行固件查询。</summary>
+    /// <summary>旧实例退场后并发读取只重建一次。重复释放旧实例不能撤下新身份。</summary>
     [Fact]
     public async Task Current_ShouldPublishOneInitializedInstance()
     {
+        var previous = MachineInfo.GetCurrent();
+        previous.Dispose();
         var values = await Task.WhenAll(Enumerable.Range(0, 32).Select(_ => Task.Run(MachineInfo.GetCurrent)));
-        Assert.All(values, value => Assert.Same(values[0], value));
-        Assert.False(string.IsNullOrWhiteSpace(values[0].OSName));
+        var current = values[0];
+        Assert.NotSame(previous, current);
+        previous.Dispose();
+        Assert.Same(current, MachineInfo.GetCurrent());
+        Assert.All(values, value => Assert.Same(current, value));
+        Assert.False(string.IsNullOrWhiteSpace(current.OSName));
+        Assert.False(string.IsNullOrWhiteSpace(current.UUID));
+        Assert.True(current.Memory > 0);
     }
 
     /// <summary>显式刷新更新同一个共享快照，资源属性与接口容量保持相同单位和上下界。</summary>

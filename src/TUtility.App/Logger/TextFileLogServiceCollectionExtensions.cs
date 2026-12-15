@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Configuration;
 
-using TouchSocket.Core;
+using Microsoft.Extensions.Logging;
 
 using TUtility;
 using TUtility.Log;
@@ -13,7 +13,8 @@ public static class TextFileLogServiceCollectionExtensions
     /// <summary>业务日志同时分发到共享文件和宿主日志管道，文件与系统输出分别控制等级。</summary>
     public static IServiceCollection AddTextFileLog(this IServiceCollection services, IConfiguration configuration)
     {
-        var options = configuration.GetSection("LoggerOptions").Get<LoggerOptions>() ?? new LoggerOptions();
+        var options = new LoggerOptions();
+        TUtilityStartup.BindLoggerOptions(options, configuration);
         if (options.LogFileMaxMegabytes <= 0 || options.LogFileBackups <= 0)
             throw new ArgumentException("LoggerOptions requires positive LogFileMaxMegabytes and LogFileBackups.", nameof(configuration));
         if (options.LogQueueCapacity <= 0)
@@ -34,11 +35,7 @@ public static class TextFileLogServiceCollectionExtensions
             return log;
         });
         services.AddLogging();
-        services.AddSingleton<MicrosoftLog>();
-        services.AddSingleton<ILog>(provider => new LoggerGroup(
-            provider.GetRequiredService<TextFileLog>(),
-            provider.GetRequiredService<MicrosoftLog>())
-        { LogLevel = TouchSocket.Core.LogLevel.Trace });
+        services.AddSingleton<ILogger, MicrosoftLog>();
         return services;
     }
 }

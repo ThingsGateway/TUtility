@@ -10,6 +10,21 @@ namespace TUtility.Test.CommonTest;
 
 public class InfrastructureRegressionTests
 {
+    /// <summary>日志筛选和导出使用相同的文本等级，已有 Info 筛选能够按信息级别解析。</summary>
+    [Fact]
+    public void LogLevel_FilterAndExportUseInfo()
+    {
+        const string filter = "\"Info\"";
+        var log = new TUtility.Log.LogData { LogLevel = Microsoft.Extensions.Logging.LogLevel.Information };
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(log));
+
+        Assert.Equal(filter, document.RootElement.GetProperty(nameof(log.LogLevel)).GetRawText());
+        var level = filter.FromSystemTextJsonString<Microsoft.Extensions.Logging.LogLevel>();
+
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Information, level);
+        Assert.Equal(filter, level.ToSystemTextJsonString());
+    }
+
     [Fact]
     public void ByteBlockHelper_WriteNormalString_EmptyString_ShouldReturnZero()
     {
@@ -109,10 +124,10 @@ public class InfrastructureRegressionTests
         var file = Path.GetTempFileName();
         try
         {
-            File.WriteAllLines(file, Enumerable.Range(1, 5).Select(i => $"2024-01-01T00:00:0{i}\tInfo\ttest\tmessage-{i}"));
+            File.WriteAllLines(file, Enumerable.Range(1, 5).Select(i => $"2024-01-01T00:00:0{i}\tInformation\ttest\tmessage-{i}"));
 
-            var lastTwo = TextFileReader.LastLogData(file, TouchSocket.Core.LogLevel.Info, 2).Content!;
-            var lastFour = TextFileReader.LastLogData(file, TouchSocket.Core.LogLevel.Info, 4).Content!;
+            var lastTwo = TextFileReader.LastLogData(file, Microsoft.Extensions.Logging.LogLevel.Information, 2).Content!;
+            var lastFour = TextFileReader.LastLogData(file, Microsoft.Extensions.Logging.LogLevel.Information, 4).Content!;
 
             Assert.Equal(2, lastTwo.Length);
             Assert.Equal(4, lastFour.Length);

@@ -10,6 +10,7 @@ using System.Text.Json.Serialization;
 /// <summary>
 /// 基础 JSON 序列化上下文。
 /// <para>提供常用类型的 JSON 序列化支持，包括基本类型、数组、列表、集合和字典等。</para>
+/// <para>为 JWT 载荷使用的可空字典提供具体运行时类型的序列化元数据。</para>
 /// <para>字节数组按数值数组传递，确保直接使用源生成元数据的变量读写遵循统一约定。</para>
 /// </summary>
 [JsonSourceGenerationOptions(Converters = new[] { typeof(SystemTextJsonByteArrayToNumberArrayConverter) })]
@@ -90,6 +91,7 @@ using System.Text.Json.Serialization;
 [JsonSerializable(typeof(Dictionary<string, long>))]
 [JsonSerializable(typeof(Dictionary<string, double>))]
 [JsonSerializable(typeof(Dictionary<string, object>))]
+[JsonSerializable(typeof(NullableDictionary<string, object>))]
 
 
 [JsonSerializable(typeof(sbyte))]

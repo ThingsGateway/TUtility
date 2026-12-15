@@ -1,8 +1,14 @@
 ﻿
 
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 
 using TouchSocket.Core;
+
+using TUtility.Log;
 
 namespace TUtility;
 
@@ -86,75 +92,82 @@ public static partial class LoggerHelper
     }
 
     #region 日志
-    /// <summary>
-    /// 输出错误日志
-    /// </summary>
-    public static void LogError(this ILog logger, string msg)
+
+    /// <summary>为独立通信组件配置既有日志，使传输和插件共用调用方维护的记录器。</summary>
+    public static IServiceCollection AddTouchSocketLogger(this IServiceCollection services, ILogger logger)
     {
-        logger.Log(TouchSocket.Core.LogLevel.Error, null, msg, null);
-    }
-    /// <summary>
-    /// 输出错误日志
-    /// </summary>
-    public static void LogError(this ILog logger, Exception ex, string msg)
-    {
-        logger.Log(TouchSocket.Core.LogLevel.Error, null, msg, ex);
+        services.AddLoggerInfrastructure();
+        return services.AddSingleton<ILoggerFactory>(_ => new ConfiguredLoggerFactory(logger));
     }
 
-    /// <summary>
-    /// 输出错误日志
-    /// </summary>
-    public static void LogError(this ILog logger, Exception ex)
+    /// <summary>独立通信组件的所有分类使用同一记录器，其释放由调用方管理。</summary>
+    private sealed class ConfiguredLoggerFactory(ILogger logger) : ILoggerFactory
     {
-        logger.Log(TouchSocket.Core.LogLevel.Error, null, ex.Message, ex);
+        /// <inheritdoc/>
+        public ILogger CreateLogger(string categoryName) => logger;
+
+        /// <summary>此工厂固定使用配置的日志输出。</summary>
+        public void AddProvider(ILoggerProvider provider) =>
+            throw new NotSupportedException("The configured transport logger does not accept additional providers.");
+
+        /// <summary>记录器的生命周期由配置调用方管理。</summary>
+        public void Dispose() { }
     }
 
-    /// <summary>
-    /// 输出提示日志
-    /// </summary>
-    public static void LogInformation(this ILog logger, string msg)
+
+    /// <summary>为固定来源预先绑定宿主分类，普通日志器和设备日志器沿用原实例。</summary>
+    public static ILogger ForCategory(this ILogger logger, string category) =>
+        logger is ICategoryLogger categorized ? categorized.ForCategory(category) : logger;
+
+    /// <summary>只有当前来源有可用输出时才计算插值表达式，异常独立传递。</summary>
+    public static void LogSource(this ILogger logger, LogLevel level, object? source,
+        [InterpolatedStringHandlerArgument(nameof(logger), nameof(level), nameof(source))] ref LogSourceInterpolatedStringHandler message,
+        Exception? exception = null)
     {
-        logger.Log(TouchSocket.Core.LogLevel.Info, null, msg, null);
+        if (message.Enabled)
+            logger.LogSource(level, message.Source, message.GetFormattedText(), exception);
     }
 
-    /// <summary>
-    /// 输出提示日志
-    /// </summary>
-    public static void LogDebug(this ILog logger, string msg)
+    /// <summary>向本地输出传递原始来源对象，向宿主日志传递来源名称和已格式化的消息。</summary>
+    public static void LogSource(this ILogger logger, LogLevel level, object? source, string message, Exception? exception = null)
     {
-        logger.Log(TouchSocket.Core.LogLevel.Debug, null, msg, null);
-    }
-    /// <summary>
-    /// 输出Trace日志
-    /// </summary>
-    public static void LogTrace(this ILog logger, string msg)
-    {
-        logger.Log(TouchSocket.Core.LogLevel.Trace, null, msg, null);
-    }
-
-    /// <summary>
-    /// 输出警示日志
-    /// </summary>
-    public static void LogWarning(this ILog logger, Exception? ex, string msg)
-    {
-        logger.Log(TouchSocket.Core.LogLevel.Warning, null, msg, ex);
+        if (logger is Logger output)
+        {
+            output.Log(level, source!, message, exception!);
+            return;
+        }
+        if (logger is ICategoryLogger categorized)
+            categorized.WriteSource(level, source?.ToString(), message, exception);
+        else if (logger.IsEnabled(level))
+            logger.Log(level, new EventId(0, source?.ToString()), message, exception, static (text, _) => text);
     }
 
-    /// <summary>
-    /// 输出警示日志
-    /// </summary>
-    public static void LogWarning(this ILog logger, Exception ex)
-    {
-        logger.Log(TouchSocket.Core.LogLevel.Warning, null, ex.Message, ex);
-    }
+    /// <summary>将已格式化的错误正文按原文写入，保留其中的大括号。</summary>
+    public static void LogError(this ILogger logger, string msg) => logger.LogSource(LogLevel.Error, null, msg);
 
-    /// <summary>
-    /// 输出警示日志
-    /// </summary>
-    public static void LogWarning(this ILog logger, string msg)
-    {
-        logger.Log(TouchSocket.Core.LogLevel.Warning, null, msg, null);
-    }
+    /// <summary>写入错误正文并保留独立的异常对象。</summary>
+    public static void LogError(this ILogger logger, Exception ex, string msg) => logger.LogSource(LogLevel.Error, null, msg, ex);
+
+    /// <summary>以异常消息为错误正文，保留堆栈。</summary>
+    public static void LogError(this ILogger logger, Exception ex) => logger.LogError(ex, ex.Message);
+
+    /// <summary>按原文写入已格式化的提示信息。</summary>
+    public static void LogInformation(this ILogger logger, string msg) => logger.LogSource(LogLevel.Information, null, msg);
+
+    /// <summary>按原文写入已格式化的调试信息。</summary>
+    public static void LogDebug(this ILogger logger, string msg) => logger.LogSource(LogLevel.Debug, null, msg);
+
+    /// <summary>按原文写入已格式化的跟踪信息。</summary>
+    public static void LogTrace(this ILogger logger, string msg) => logger.LogSource(LogLevel.Trace, null, msg);
+
+    /// <summary>写入警告正文并保留独立的异常对象。</summary>
+    public static void LogWarning(this ILogger logger, Exception? ex, string msg) => logger.LogSource(LogLevel.Warning, null, msg, ex);
+
+    /// <summary>以异常消息为警告正文，保留堆栈。</summary>
+    public static void LogWarning(this ILogger logger, Exception ex) => logger.LogWarning(ex, ex.Message);
+
+    /// <summary>按原文写入已格式化的警告信息。</summary>
+    public static void LogWarning(this ILogger logger, string msg) => logger.LogSource(LogLevel.Warning, null, msg);
 
     #endregion 日志
 }

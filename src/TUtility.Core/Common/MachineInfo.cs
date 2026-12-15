@@ -50,26 +50,33 @@ public partial class MachineInfo : IDisposable
     [DisplayName("磁盘序列号")]
     public String? DiskID { get; set; }
 
-    /// <summary>进程级机器信息，仅在身份初始化完成后发布。</summary>
-    private static MachineInfo? Current;
+    /// <summary>进程内共享的机器信息，仅在身份初始化完成后发布。</summary>
+    private static MachineInfo? _current;
 
     /// <summary>机器身份的首次创建与释放后重建串行执行。</summary>
     private static readonly object CurrentSync = new();
 
-    /// <summary>获取已初始化的进程级实例；并发调用只执行一次身份查询。</summary>
+    /// <summary>并发读取只初始化一次，初始化失败或共享实例释放后允许重建。</summary>
     public static MachineInfo GetCurrent()
     {
+        if (Volatile.Read(ref _current) is { } current) return current;
         lock (CurrentSync)
         {
-            if (Current is { } current && !current._stopping.IsCancellationRequested) return current;
+            if (_current is { } initialized) return initialized;
             var machine = new MachineInfo();
-            machine.Init();
-            return Current = machine;
+            try
+            {
+                machine.Init();
+                Volatile.Write(ref _current, machine);
+                return machine;
+            }
+            catch
+            {
+                machine.Dispose();
+                throw;
+            }
         }
     }
-
-
-
 
     /// <summary>初始化并规范化机器身份后发布资源快照；缺失标识使用实例内固定随机值，已释放实例拒绝重启。</summary>
     public void Init()
@@ -88,13 +95,13 @@ public partial class MachineInfo : IDisposable
                 LoadLinuxInfo();
             else if (OperatingSystem.IsMacOS())
                 LoadMacInfo();
-
         }
         catch (Exception ex)
         {
             if (CoreTrace.IsEnabled(TraceEventType.Verbose)) CoreTrace.Write(TraceEventType.Error, error: ex);
         }
 
+        _stopping.Token.ThrowIfCancellationRequested();
         OSName = OSName?.Trim().TrimInvisible();
         OSVersion = OSVersion?.Trim().TrimInvisible();
         Product = Product?.Trim().TrimInvisible();

@@ -425,7 +425,7 @@ public static class ProcessHelper
     /// <summary>执行命令并等待返回</summary>
     /// <param name="cmd">命令</param>
     /// <param name="arguments">命令参数</param>
-    /// <param name="msWait">等待退出的时间。默认0毫秒不等待</param>
+    /// <param name="msWait">等待进程退出的毫秒数，非正值表示不限时。</param>
     /// <param name="returnError">没有标准输出时，是否返回错误内容。默认false</param>
     /// <returns></returns>
     public static String? Execute(this String cmd, String? arguments = null, Int32 msWait = 0, Boolean returnError = false)
@@ -436,12 +436,24 @@ public static class ProcessHelper
     /// <summary>执行命令并等待返回</summary>
     /// <param name="cmd">命令</param>
     /// <param name="arguments">命令参数</param>
-    /// <param name="msWait">等待退出的时间。默认0毫秒不等待</param>
+    /// <param name="msWait">等待进程退出的毫秒数，非正值表示不限时。</param>
     /// <param name="returnError">没有标准输出时，是否返回错误内容。默认false</param>
     /// <param name="outputEncoding">输出字符编码</param>
     /// <returns></returns>
     public static String? Execute(String cmd, String? arguments, Int32 msWait, Boolean returnError, Encoding? outputEncoding)
+        => Execute(cmd, arguments, msWait, returnError, outputEncoding, CancellationToken.None);
+
+    /// <summary>并发排空标准输出和错误流，等待进程退出后返回原始文本。超时终止进程树并返回空引用。</summary>
+    /// <param name="cmd">要启动的程序。</param>
+    /// <param name="arguments">传递给程序的命令行参数。</param>
+    /// <param name="msWait">进程退出期限，单位为毫秒，非正值表示不限时。</param>
+    /// <param name="returnError">标准输出为空时是否返回标准错误。</param>
+    /// <param name="outputEncoding">两个重定向流共用的编码，默认使用系统命令输出编码。</param>
+    /// <param name="cancellationToken">取消时终止已启动的进程树，等待退出后向调用方传播取消。</param>
+    public static String? Execute(String cmd, String? arguments, Int32 msWait, Boolean returnError,
+        Encoding? outputEncoding, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
             if (CoreTrace.IsEnabled(TraceEventType.Verbose)) CoreTrace.Write(TraceEventType.Verbose, $"Execute {cmd} {arguments}");
@@ -459,37 +471,105 @@ public static class ProcessHelper
                 StandardOutputEncoding = outputEncoding,
                 StandardErrorEncoding = outputEncoding,
             };
-            using var process = Process.Start(psi);
-            if (process == null) return null;
-
-            var outputTask = process.StandardOutput.ReadToEndAsync();
-            var errorTask = process.StandardError.ReadToEndAsync();
-
-            if (msWait > 0 && !process.WaitForExit(msWait))
-            {
-#if NETCOREAPP
-                process.Kill(true);
-#else
-                process.Kill();
-#endif
-                try { process.WaitForExit(); } catch { }
-                return null;
-            }
-            else if (msWait <= 0)
-            {
-                process.WaitForExit();
-            }
-
-            var rs = outputTask.GetAwaiter().GetResult();
-            var error = errorTask.GetAwaiter().GetResult();
-            if (string.IsNullOrEmpty(rs) && returnError) rs = error;
-
-            return rs;
+            var result = ExecuteRedirected(psi, msWait > 0 ? msWait : Timeout.Infinite, cancellationToken);
+            if (result is not { } completed) return null;
+            return returnError && completed.Output.Length == 0 ? completed.Error : completed.Output;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (CoreTrace.IsEnabled(TraceEventType.Verbose)) CoreTrace.Write(TraceEventType.Error, ex.Message);
             return null;
+        }
+    }
+
+    /// <summary>同步执行命令，等待退出和排空两个输出流共用同一等待期限。</summary>
+    /// <param name="startInfo">直接启动程序并只重定向标准输出和标准错误。</param>
+    /// <param name="msWait">等待毫秒数。零表示不启动，<see cref="Timeout.Infinite"/> 表示不限时。</param>
+    /// <param name="cancellationToken">取消时终止进程树并向调用方传播取消。</param>
+    /// <param name="maxCharacters">每条输出流允许的最大字符数。</param>
+    /// <returns>完整的标准输出、标准错误和退出码。未启动、超时或输出不完整时返回空引用。</returns>
+    /// <remarks>同步调用通过线程池并行排空两个管道，各读取任务独立释放自己的流。子进程继承管道时，等待仍受原取消令牌和期限约束。</remarks>
+    public static (string Output, string Error, int ExitCode)? ExecuteRedirected(
+        ProcessStartInfo startInfo, int msWait, CancellationToken cancellationToken, int maxCharacters = int.MaxValue)
+    {
+        ArgumentNullException.ThrowIfNull(startInfo);
+        ArgumentOutOfRangeException.ThrowIfLessThan(msWait, Timeout.Infinite);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxCharacters);
+        if (startInfo.UseShellExecute || startInfo.RedirectStandardInput || !startInfo.RedirectStandardOutput || !startInfo.RedirectStandardError)
+            throw new ArgumentException("Redirect only standard output and standard error and disable shell execution.", nameof(startInfo));
+        cancellationToken.ThrowIfCancellationRequested();
+        if (msWait == 0) return null;
+        using var process = Process.Start(startInfo);
+        if (process == null) return null;
+
+        var started = Stopwatch.GetTimestamp();
+        var stdout = process.StandardOutput;
+        var stderr = process.StandardError;
+        string? output = null, error = null;
+        using var registration = cancellationToken.Register(static state => StopProcessTree((Process)state!), process);
+        try
+        {
+            var outputReader = Task.Run(() => { output = ReadStream(stdout); });
+            var errorReader = Task.Run(() => { error = ReadStream(stderr); });
+            if (!Task.WaitAll([outputReader, errorReader], RemainingMilliseconds(), cancellationToken)) return null;
+            if (!process.WaitForExit(RemainingMilliseconds())) return null;
+            if (output == null || error == null) return null;
+            return (output, error, process.ExitCode);
+        }
+        finally
+        {
+            if (!process.HasExited && StopProcessTree(process)) process.WaitForExit();
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        int RemainingMilliseconds() => msWait == Timeout.Infinite ? Timeout.Infinite
+            : (int)Math.Max(0, msWait - Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+
+        string? ReadStream(StreamReader reader)
+        {
+            try
+            {
+                using (reader)
+                    return maxCharacters == int.MaxValue ? reader.ReadToEnd() : ReadBounded(reader, maxCharacters);
+            }
+            catch (Exception)
+            {
+                StopProcessTree(process);
+                return null;
+            }
+        }
+    }
+
+    /// <summary>按字符分块读取并保留原始换行，超过单流上限时拒绝整份命令结果。</summary>
+    private static string ReadBounded(StreamReader reader, int maxCharacters)
+    {
+        var builder = new StringBuilder();
+        Span<char> buffer = stackalloc char[4096];
+        int count;
+        while ((count = reader.Read(buffer)) > 0)
+        {
+            if (count > maxCharacters - builder.Length)
+                throw new IOException("The process output exceeds the supported limit.");
+            builder.Append(buffer[..count]);
+        }
+        return builder.ToString();
+    }
+
+    /// <summary>取消、超时或输出异常时终止命令及其子进程，允许命令在终止请求到达前自行退出。</summary>
+    internal static bool StopProcessTree(Process process)
+    {
+        try
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            return true;
+        }
+        catch (InvalidOperationException) { return false; }
+        catch (Exception ex) when (ex is Win32Exception or AggregateException or NotSupportedException)
+        {
+            try { process.Kill(); return true; }
+            catch (Exception fallback) when (fallback is InvalidOperationException or Win32Exception or NotSupportedException) { return false; }
         }
     }
 

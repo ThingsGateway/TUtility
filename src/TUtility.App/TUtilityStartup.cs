@@ -1,6 +1,9 @@
 ﻿
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 
 namespace TUtility;
@@ -27,7 +30,7 @@ public class TUtilityStartup : AppStartup
     /// <para>
     /// 注册以下选项配置：
     /// <list type="bullet">
-    ///   <item><description><see cref="LoggerOptions"/>：日志配置选项</description></item>
+    ///   <item><description><see cref="LoggerOptions"/>：绑定日志配置并订阅配置变更通知。</description></item>
     ///   <item><description><see cref="JwtOptions"/>：JWT 认证配置选项</description></item>
     ///   <item><description><see cref="IdGeneratorOptions"/>：雪花 ID 生成器配置选项</description></item>
     /// </list>
@@ -38,8 +41,10 @@ public class TUtilityStartup : AppStartup
     {
         App.Init(services);
         services.AddOptions<LoggerOptions>()
-   .BindConfiguration("LoggerOptions")
-   .ValidateOnStart();
+            .Configure<IConfiguration>(BindLoggerOptions)
+            .ValidateOnStart();
+        services.AddSingleton<IOptionsChangeTokenSource<LoggerOptions>>(static provider =>
+            new ConfigurationChangeTokenSource<LoggerOptions>(provider.GetRequiredService<IConfiguration>()));
 
         services.AddOptions<JwtOptions>()
 .BindConfiguration("JwtOptions")
@@ -50,6 +55,30 @@ public class TUtilityStartup : AppStartup
  .ValidateOnStart();
     }
 
+    /// <summary>将日志配置中的 Info 映射为日志框架的信息级别，并绑定日志选项。</summary>
+    /// <remarks>仅在本次绑定中覆盖两个等级值，保留配置源、优先级以及其他字段的绑定规则。</remarks>
+    internal static void BindLoggerOptions(LoggerOptions options, IConfiguration configuration)
+    {
+        var section = configuration.GetSection(nameof(LoggerOptions));
+        var fileLevel = section[nameof(LoggerOptions.LogLevel)];
+        var consoleLevel = section[nameof(LoggerOptions.ConsoleLogLevel)];
+        var fileUsesInfo = fileLevel.AsSpan().Trim().Equals("Info", StringComparison.OrdinalIgnoreCase);
+        var consoleUsesInfo = consoleLevel.AsSpan().Trim().Equals("Info", StringComparison.OrdinalIgnoreCase);
+        if (!fileUsesInfo && !consoleUsesInfo)
+        {
+            section.Bind(options);
+            return;
+        }
+
+        using var effectiveConfiguration = new ConfigurationManager();
+        effectiveConfiguration.AddConfiguration(configuration).AddInMemoryCollection(
+        [
+            new(section.GetSection(nameof(LoggerOptions.LogLevel)).Path, fileUsesInfo ? nameof(LogLevel.Information) : fileLevel),
+            new(section.GetSection(nameof(LoggerOptions.ConsoleLogLevel)).Path, consoleUsesInfo ? nameof(LogLevel.Information) : consoleLevel)
+        ]);
+        effectiveConfiguration.GetSection(section.Path).Bind(options);
+    }
+
     /// <summary>
     /// 配置应用初始化。
     /// <para>
@@ -58,7 +87,7 @@ public class TUtilityStartup : AppStartup
     ///   <item><description>初始化 <see cref="App"/> 根服务提供器</description></item>
     ///   <item><description>配置雪花 ID 生成器</description></item>
     ///   <item><description>设置当前日志选项</description></item>
-    ///   <item><description>获取机器信息</description></item>
+    ///   <item><description>初始化共享机器信息</description></item>
     /// </list>
     /// </para>
     /// </summary>

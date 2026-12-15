@@ -5,6 +5,7 @@ namespace TUtility;
 
 public partial class MachineInfo
 {
+    /// <summary>按顺序读取系统、硬件和磁盘标识，等待每个查询退出再使用对应字段。</summary>
     private void LoadMacInfo()
     {
         var dic = ReadCommand("sw_vers");
@@ -36,9 +37,9 @@ public partial class MachineInfo
     }
 
     /// <summary>系统身份命令限定三秒，输出按键值读取且不保留子进程。</summary>
-    private static IDictionary<string, string>? ReadCommand(string command, string? arguments = null)
+    private IDictionary<string, string>? ReadCommand(string command, string? arguments = null)
     {
-        var text = ProcessHelper.Execute(command, arguments, 3_000, false);
+        var text = ProcessHelper.Execute(command, arguments, 3_000, false, null, _stopping.Token);
         return string.IsNullOrEmpty(text) ? null : text.SplitAsDictionary(":", "\n", true);
     }
 }

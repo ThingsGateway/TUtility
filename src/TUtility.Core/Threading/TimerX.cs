@@ -75,8 +75,8 @@ public class TimerX : IDisposable, IThreadPoolWorkItem
         }
     }
 
-    /// <summary>基准时间。开机时间</summary>
-    private static DateTime _baseTime;
+    /// <summary>本定时器最近安排执行时，所属调度器时钟与开机计时的换算基准。</summary>
+    private DateTime _baseTime;
 
     internal Int64 _nextTick;
     /// <summary>下一次执行时间。开机以来嘀嗒数，无惧时间回拨问题</summary>
@@ -240,17 +240,7 @@ public class TimerX : IDisposable, IThreadPoolWorkItem
 
         TimerCallbackDelegate = callback;
 
-
-        Period = period;
-        Absolutely = true;
-
-        var now = Scheduler.GetNow();
-        var next = startTime;
-        while (next < now) next = next.AddMilliseconds(period);
-
-        var ms = (Int64)(next - now).TotalMilliseconds;
-        _AbsolutelyNext = next;
-        Init(ms);
+        InitAbsolute(startTime, period);
     }
 
     /// <summary>实例化一个绝对定时器，指定时刻执行，跟当前时间和SetNext无关</summary>
@@ -269,16 +259,7 @@ public class TimerX : IDisposable, IThreadPoolWorkItem
 
         IsAsyncTask = true;
         Async = true;
-        Period = period;
-        Absolutely = true;
-
-        var now = Scheduler.GetNow();
-        var next = startTime;
-        while (next < now) next = next.AddMilliseconds(period);
-
-        var ms = (Int64)(next - now).TotalMilliseconds;
-        _AbsolutelyNext = next;
-        Init(ms);
+        InitAbsolute(startTime, period);
     }
 
 
@@ -299,16 +280,28 @@ public class TimerX : IDisposable, IThreadPoolWorkItem
         IsValueTask = true;
         IsAsyncTask = true;
         Async = true;
+        InitAbsolute(startTime, period);
+    }
+
+    /// <summary>首次安排允许命中当前时刻，保留起始时间在周期内的相位。</summary>
+    private void InitAbsolute(DateTime startTime, int period)
+    {
         Period = period;
         Absolutely = true;
-
         var now = Scheduler.GetNow();
-        var next = startTime;
-        while (next < now) next = next.AddMilliseconds(period);
+        _AbsolutelyNext = AlignAbsoluteTime(startTime, now, period, includeNow: true);
+        Init((Int64)(_AbsolutelyNext - now).TotalMilliseconds);
+    }
 
-        var ms = (Int64)(next - now).TotalMilliseconds;
-        _AbsolutelyNext = next;
-        Init(ms);
+    /// <summary>按完整周期跳过已错过的触发点，回调收尾时排除当前时刻，避免重复执行。</summary>
+    private static DateTime AlignAbsoluteTime(DateTime start, DateTime now, int period, bool includeNow)
+    {
+        if (start > now) return start;
+
+        var periodTicks = period * TimeSpan.TicksPerMillisecond;
+        var periods = Math.DivRem(now.Ticks - start.Ticks, periodTicks, out var remainder);
+        if (!includeNow || remainder != 0) periods++;
+        return start.AddTicks(periods * periodTicks);
     }
 
     /// <summary>实例化一个Cron定时器</summary>
@@ -498,19 +491,20 @@ public class TimerX : IDisposable, IThreadPoolWorkItem
     /// <summary>在调度锁内计算周期推进；外部已设置的新到期时间具有优先权。</summary>
     private Int32 AdvanceNextTime(int ms)
     {
-        if (Period < 0)
+        var configuredPeriod = Period;
+        if (configuredPeriod < 0)
         {
-            if (!hasSetNext) return Period;
+            if (!hasSetNext) return configuredPeriod;
 
             var nextInterval = (Int32)(_nextTick - Runtime.TickCount64);
             return nextInterval > 0 ? nextInterval : 1;
         }
-        if (Period == 0 && _crons == null) return -1;
+        if (configuredPeriod == 0 && _crons == null) return -1;
 
-        int minPeriod = (Period == 1) ? ((Timers % 2 == 1) ? 0 : 1) : 1;
-        int adjustedPeriod = Period - ms;
+        int minPeriod = (configuredPeriod == 1) ? ((Timers % 2 == 1) ? 0 : 1) : 1;
+        int adjustedPeriod = configuredPeriod - ms;
 
-        if (Period > 50 && (Scheduler.Count > 256 || Timers % 2 == 1))
+        if (configuredPeriod > 50 && (Scheduler.Count > 256 || Timers % 2 == 1))
             adjustedPeriod -= 1;
 
         var period = Math.Max(minPeriod, adjustedPeriod);
@@ -518,9 +512,9 @@ public class TimerX : IDisposable, IThreadPoolWorkItem
         // 如果周期为负数，使用默认值
         if (period < 0) period = 1;
 
-        if (ms > Period)
+        if (ms > configuredPeriod)
         {
-            period = Period;
+            period = configuredPeriod;
         }
 
         var nowTick = Runtime.TickCount64;
@@ -545,9 +539,7 @@ public class TimerX : IDisposable, IThreadPoolWorkItem
             }
             else
             {
-                // 能够处理基准时间变大，但不能处理基准时间变小
-                next = _AbsolutelyNext;
-                while (next <= now) next = next.AddMilliseconds(Period);
+                next = AlignAbsoluteTime(_AbsolutelyNext, now, configuredPeriod, includeNow: false);
             }
 
             // 即使基准时间改变，也不影响绝对时间定时器的执行时刻
@@ -559,17 +551,17 @@ public class TimerX : IDisposable, IThreadPoolWorkItem
         }
         else
         {
-            if (Period <= 0)
+            if (configuredPeriod <= 0)
             {
                 SetNextTick(period);
                 return period;
             }
 
-            var nextTick = _nextTick + Period;
+            var nextTick = _nextTick + configuredPeriod;
             if (nextTick <= nowTick)
             {
-                var periodsBehind = ((nowTick - nextTick) / Period) + 1;
-                nextTick += periodsBehind * Period;
+                var periodsBehind = ((nowTick - nextTick) / configuredPeriod) + 1;
+                nextTick += periodsBehind * configuredPeriod;
             }
 
             SetNextTickAt(nextTick, nowTick);

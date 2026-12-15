@@ -172,6 +172,7 @@ public sealed class PooledContinuationMatrixTests
     }
 
     /// <summary>让登记失败与续接执行按指定顺序发生，验证唯一完成方及第二个挂起点。</summary>
+    /// <remarks>交叠场景的登记线程同步等待续接进入，使用独立线程避免共享线程池排队改变交叠顺序。</remarks>
     [Theory]
     [MemberData(nameof(Registrations))]
     public async Task RegistrationHasOneCompletion(string builder, string path, string timing)
@@ -197,7 +198,7 @@ public sealed class PooledContinuationMatrixTests
                 case "inline-reject":
                 case "resuspend-reject": callback(); throw failure;
                 case "overlap-reject":
-                    worker = Task.Run(callback, token);
+                    worker = Task.Factory.StartNew(callback, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                     if (!entered.Wait(timeout, token)) throw new TimeoutException();
                     throw failure;
                 default: throw new ArgumentOutOfRangeException(nameof(timing));

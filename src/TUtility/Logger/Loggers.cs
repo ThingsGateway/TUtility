@@ -1,6 +1,6 @@
-﻿using System.ComponentModel;
+﻿using Microsoft.Extensions.Logging;
 
-using TouchSocket.Core;
+using System.ComponentModel;
 
 namespace TUtility.Log;
 
@@ -17,7 +17,6 @@ public class Loggers : Logger
     /// <summary>
     /// 一组日志记录器
     /// </summary>
-    [DependencyInject]
     public Loggers(string sourceName)
     {
         this.LogLevel = LogLevel.Trace;
@@ -60,7 +59,7 @@ public class Loggers : Logger
         try
         {
             if (LogLevel > logLevel) return;
-            source = SourceName;
+            if (!string.IsNullOrEmpty(SourceName)) source = SourceName;
             foreach (var log in this.m_logs)
             {
                 log.Log(logLevel, source, message, exception!);

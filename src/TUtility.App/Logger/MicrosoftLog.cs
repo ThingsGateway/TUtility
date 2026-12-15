@@ -1,41 +1,69 @@
 using Microsoft.Extensions.Logging;
 
-using MicrosoftLogLevel = Microsoft.Extensions.Logging.LogLevel;
-using TouchLogLevel = TouchSocket.Core.LogLevel;
-
 namespace TUtility.Log;
 
-/// <summary>将业务日志转交 Microsoft 日志管道，使宿主的控制台和系统日志提供器收到同一条记录。</summary>
-public sealed class MicrosoftLog : Logger
+/// <summary>向共享文件和宿主日志分发同一条业务记录，两路各自过滤，资源由容器管理。</summary>
+public sealed class MicrosoftLog : ICategoryLogger
 {
-    /// <summary>由宿主容器拥有的日志工厂，本输出器不负责释放。</summary>
-    private readonly ILoggerFactory _loggerFactory;
+    /// <summary>所有分类共用文件队列及其当前等级配置。</summary>
+    private readonly TextFileLog _file;
 
-    /// <summary>接入宿主已有的日志工厂，允许各系统提供器独立控制输出等级。</summary>
-    public MicrosoftLog(ILoggerFactory loggerFactory)
+    /// <summary>动态来源直接复用宿主工厂的分类缓存。</summary>
+    private readonly ILoggerFactory _factory;
+
+    /// <summary>空引用表示来源由每条业务记录决定。</summary>
+    private readonly string? _category;
+
+    /// <summary>固定分类或默认分类的宿主日志器，保留宿主动态调整过滤规则的能力。</summary>
+    private readonly ILogger _host;
+
+    /// <summary>创建支持逐条指定来源的业务日志器。</summary>
+    public MicrosoftLog(TextFileLog file, ILoggerFactory loggerFactory) : this(file, loggerFactory, null) { }
+
+    /// <summary>只绑定分类实例，文件与宿主的启用状态在每次记录时判断。</summary>
+    private MicrosoftLog(TextFileLog file, ILoggerFactory factory, string? category)
     {
-        ArgumentNullException.ThrowIfNull(loggerFactory);
-        _loggerFactory = loggerFactory;
-        LogLevel = TouchLogLevel.Trace;
+        _file = file;
+        _factory = factory;
+        _category = category;
+        _host = factory.CreateLogger(category ?? string.Empty);
     }
 
-    /// <summary>保留业务来源、消息和原始异常，并按宿主提供器的规则分发。</summary>
-    /// <remarks>来源应使用稳定的分类名称；默认的 Microsoft 日志工厂按名称缓存日志器，动态标识应放在消息中。</remarks>
-    public override void Log(TouchLogLevel logLevel, object source, string message, Exception exception)
+    /// <inheritdoc/>
+    public ILogger ForCategory(string category) =>
+        _category == category ? this : new MicrosoftLog(_file, _factory, category);
+
+    /// <summary>未绑定时按默认宿主分类判断，显式来源由带来源的重载判断。</summary>
+    public bool IsEnabled(LogLevel logLevel) => IsEnabled(logLevel, null);
+
+    /// <inheritdoc/>
+    public bool IsEnabled(LogLevel level, string? source) =>
+        level != LogLevel.None && (_file.IsEnabled(level) || GetHost(source).IsEnabled(level));
+
+    /// <summary>同一来源复用已绑定实例，转发子进程输出时按子进程自己的分类过滤。</summary>
+    private ILogger GetHost(string? source) =>
+        string.IsNullOrEmpty(source) || source == _category ? _host : _factory.CreateLogger(source);
+
+    /// <summary>使用宿主维护的作用域，将异步上下文传递给已注册提供器。</summary>
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull =>
+        _host.BeginScope(state);
+
+    /// <inheritdoc/>
+    void ICategoryLogger.WriteSource(LogLevel level, string? source, string message, Exception? exception) =>
+        Write(level, source, new EventId(0, source), message, exception, static (text, _) => text);
+
+    /// <summary>原生结构化事件仍归属绑定分类，事件名不改变该分类的过滤规则。</summary>
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        => Write(logLevel, _category ?? eventId.Name, eventId, state, exception, formatter);
+
+    /// <summary>向宿主保留结构化参数和异常，文件只在等级允许时格式化。</summary>
+    private void Write<TState>(LogLevel logLevel, string? category, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
-        if (logLevel < LogLevel) return;
-        var level = logLevel switch
-        {
-            TouchLogLevel.Trace => MicrosoftLogLevel.Trace,
-            TouchLogLevel.Debug => MicrosoftLogLevel.Debug,
-            TouchLogLevel.Info => MicrosoftLogLevel.Information,
-            TouchLogLevel.Warning => MicrosoftLogLevel.Warning,
-            TouchLogLevel.Error => MicrosoftLogLevel.Error,
-            TouchLogLevel.Critical => MicrosoftLogLevel.Critical,
-            _ => MicrosoftLogLevel.None
-        };
-        if (level == MicrosoftLogLevel.None) return;
-        _loggerFactory.CreateLogger(source?.ToString() ?? string.Empty)
-            .Log(level, default, message, exception, static (state, _) => state);
+        if (logLevel == LogLevel.None) return;
+        if (_file.IsEnabled(logLevel))
+            _file.Log(logLevel, eventId.Name ?? _category!, formatter(state, exception), exception!);
+        var host = GetHost(category);
+        if (host.IsEnabled(logLevel))
+            host.Log(logLevel, eventId, state, exception, formatter);
     }
 }

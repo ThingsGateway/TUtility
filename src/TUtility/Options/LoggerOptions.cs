@@ -20,13 +20,13 @@ public class LoggerOptions
 
     #region 属性
 
-    /// <summary>日志等级，只输出大于等于该级别的日志，默认Info</summary>
-    [Description("日志等级。只输出大于等于该级别的日志，默认Info")]
-    public TouchSocket.Core.LogLevel LogLevel { get; set; } = TouchSocket.Core.LogLevel.Info;
+    /// <summary>日志等级，只输出大于等于该级别的日志，默认 Information</summary>
+    [Description("日志等级。只输出大于等于该级别的日志，默认 Information")]
+    public Microsoft.Extensions.Logging.LogLevel LogLevel { get; set; } = Microsoft.Extensions.Logging.LogLevel.Information;
 
     /// <summary>控制台日志等级。为空时使用LogLevel，设置后控制台日志独立控制等级</summary>
     [Description("控制台日志等级。为空时使用LogLevel，设置后控制台日志独立控制等级")]
-    public TouchSocket.Core.LogLevel? ConsoleLogLevel { get; set; }
+    public Microsoft.Extensions.Logging.LogLevel? ConsoleLogLevel { get; set; }
 
     /// <summary>文件日志目录。默认Log子目录</summary>
     [Description("文件日志目录。默认Log子目录")]

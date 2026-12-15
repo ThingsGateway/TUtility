@@ -189,9 +189,10 @@ public partial class MachineInfo
         finally { _probeSlots.Release(); }
     }
 
-    /// <summary>取消所属查询，清除快照引用并释放原生计数器；重复释放不改变在途工作的许可归还。</summary>
+    /// <summary>撤下当前共享实例，取消所属查询，清除快照并释放原生计数器。旧实例重复释放不影响新实例。</summary>
     public void Dispose()
     {
+        Interlocked.CompareExchange(ref _current, null, this);
         lock (_healthSync)
         {
             if (_stopping.IsCancellationRequested) return;

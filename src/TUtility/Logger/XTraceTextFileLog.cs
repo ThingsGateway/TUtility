@@ -17,7 +17,7 @@ internal class XTraceTextFileLog : TextFileLog
     /// <param name="source">日志来源。</param>
     /// <param name="message">日志消息。</param>
     /// <param name="exception">异常信息。</param>
-    protected override void WriteLog(TouchSocket.Core.LogLevel logLevel, object? source, string message, Exception? exception)
+    protected override void WriteLog(Microsoft.Extensions.Logging.LogLevel logLevel, object? source, string message, Exception? exception)
     {
         if (!Check()) return;
 

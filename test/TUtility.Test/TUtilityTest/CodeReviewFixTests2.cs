@@ -81,13 +81,63 @@ public class CodeReviewFixTests2
     [Fact]
     public void TimerX_AbsoluteSchedule_ShouldUseConfiguredPeriod()
     {
-        using var timer = new TimerX(_ => { }, null, DateTime.Now.AddSeconds(10), 1000, $"absolute-{Guid.NewGuid():N}");
-        var now = timer.Scheduler.GetNow();
+        using var scheduler = TimerScheduler.Create($"absolute-{Guid.NewGuid():N}");
+        scheduler.TimeProvider = new FixedTimerTimeProvider(DateTimeOffset.UtcNow);
+        var now = scheduler.GetNow();
+        using var timer = new TimerX(static _ => { }, null, now.AddSeconds(10), 1000, scheduler.Name);
         timer._AbsolutelyNext = now.AddMilliseconds(-200);
 
         var interval = timer.SetAndGetNextTime(200);
 
-        Assert.InRange(interval, 700, 999);
+        Assert.Equal(800, interval);
+        Assert.Equal(now.AddMilliseconds(800), timer._AbsolutelyNext);
+    }
+
+    /// <summary>另一调度器的时钟不能改变已安排的下一次触发时间或绝对模式的起点。</summary>
+    [Fact]
+    public void TimerX_SchedulersKeepIndependentClockOrigins()
+    {
+        var now = DateTimeOffset.UtcNow;
+        using var first = TimerScheduler.Create($"first-{Guid.NewGuid():N}");
+        using var second = TimerScheduler.Create($"second-{Guid.NewGuid():N}");
+        first.TimeProvider = new FixedTimerTimeProvider(now);
+        second.TimeProvider = new FixedTimerTimeProvider(now.AddHours(5));
+        using var timer = new TimerX(static _ => { }, null, 60000, 1000, first.Name);
+        var due = timer.NextTime;
+        using var other = new TimerX(static _ => { }, null, 60000, 1000, second.Name);
+        Assert.Equal(due, timer.NextTime);
+        timer.Absolutely = true;
+        Assert.Equal(due, timer._AbsolutelyNext);
+    }
+
+    /// <summary>三个绝对时间入口都应保留原定相位，回调结束恰逢周期边界时推进到下一周期。</summary>
+    [Fact]
+    public void TimerX_AbsoluteOverloadsKeepPhaseAcrossMissedPeriods()
+    {
+        using var scheduler = TimerScheduler.Create($"phase-{Guid.NewGuid():N}");
+        scheduler.TimeProvider = new FixedTimerTimeProvider(DateTimeOffset.UtcNow);
+        var now = scheduler.GetNow();
+        var start = now.AddDays(-10).AddSeconds(30).AddTicks(1);
+        var expected = now.AddSeconds(30).AddTicks(1);
+        using var sync = new TimerX(static _ => { }, null, start, 60000, scheduler.Name);
+        using var task = new TimerX(static _ => Task.CompletedTask, null, start, 60000, scheduler.Name);
+        using var value = new TimerX(static _ => ValueTask.CompletedTask, null, start, 60000, scheduler.Name);
+        Assert.Equal(expected, sync._AbsolutelyNext);
+        Assert.Equal(expected, task._AbsolutelyNext);
+        Assert.Equal(expected, value._AbsolutelyNext);
+        sync._AbsolutelyNext = now.AddDays(-10);
+        Assert.Equal(60000, sync.SetAndGetNextTime(0));
+        Assert.Equal(now.AddMinutes(1), sync._AbsolutelyNext);
+    }
+
+    /// <summary>独立调度器只有秒级 Cron 任务时，也应按首次截止时间唤醒。</summary>
+    [Fact]
+    public async Task TimerX_CronFiresWithoutAnotherTimerToWakeScheduler()
+    {
+        using var scheduler = TimerScheduler.Create($"cron-only-{Guid.NewGuid():N}");
+        var fired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var timer = new TimerX(_ => fired.TrySetResult(), null, "* * * * * *", scheduler.Name);
+        await fired.Task.WaitAsync(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
     }
 
     [Fact]

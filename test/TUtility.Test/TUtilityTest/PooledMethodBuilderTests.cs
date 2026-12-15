@@ -229,6 +229,7 @@ public sealed class PooledMethodBuilderTests
     }
 
     /// <summary>另一线程仍在执行续接时注册方抛错，由已启动的续接完成任务。</summary>
+    /// <remarks>独立线程执行续接，使登记方的同步屏障不依赖线程池何时补充工作线程。</remarks>
     [Fact]
     public async Task RegistrationFailure_DuringConcurrentResumeKeepsResult()
     {
@@ -239,7 +240,7 @@ public sealed class PooledMethodBuilderTests
         Task? dispatch = null;
         var first = StartSuspended("UnsafeOnCompleted", callback =>
         {
-            dispatch = Task.Run(callback, token);
+            dispatch = Task.Factory.StartNew(callback, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             if (!entered.Wait(timeout, token)) throw new TimeoutException();
             throw new InvalidOperationException();
         }, () =>

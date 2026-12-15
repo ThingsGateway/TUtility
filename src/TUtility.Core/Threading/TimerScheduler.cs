@@ -135,7 +135,6 @@ public class TimerScheduler : IDisposable
     private Int32 _tid;
     private volatile Boolean _disposing;
     private List<TimerX> Timers = new List<TimerX>();
-    private int minPeriod = 60_000;
     #endregion
 
     /// <summary>
@@ -161,10 +160,6 @@ public class TimerScheduler : IDisposable
             if (Timers.Contains(timer)) return;
             Timers.Add(timer);
 
-            if (timer.Crons == null && timer.Period > 0)
-            {
-                minPeriod = Math.Min(minPeriod, timer.Period);
-            }
             Count++;
 
             if (thread == null)
@@ -222,36 +217,23 @@ public class TimerScheduler : IDisposable
         //Current = this;
         while (!_disposing)
         {
-            // 准备好定时器列表
-            var arr = Timers;
-
-            // 如果没有任务，则销毁线程
-            if (arr.Count == 0 && _period == 60_000)
-            {
-                var th = thread;
-                thread = null;
-                //th?.Abort();
-
-                break;
-            }
-
             try
             {
                 var now = Runtime.TickCount64;
-                //if (Name.StartsWith("IScheduledTask"))
-                //{
-                //    XTrace.WriteLine("定时器更新时间 now {0}", now);
-                //}
-                // 设置一个较大的间隔，内部会根据处理情况调整该值为最合理值
-                _period = minPeriod;
+                _period = 60_000;
                 using ValueListBuilder<TimerX> timersToExecute = new();
                 lock (lockThis)
                 {
-                    foreach (var timer in arr)
+                    if (Timers.Count == 0)
+                    {
+                        thread = null;
+                        break;
+                    }
+
+                    foreach (var timer in Timers)
                     {
                         if (_disposing) break;
-                        long ts = 0;
-                        if ((timer.Reentrant || !timer.Calling) && CheckTime(timer, now, out ts))
+                        if ((timer.Reentrant || !timer.Calling) && CheckTime(timer, now))
                         {
                             timer.Calling = true;
                             timersToExecute.Add(timer);
@@ -277,35 +259,18 @@ public class TimerScheduler : IDisposable
         }
 
     }
-    /// <summary>检查定时器是否到期</summary>
-    /// <param name="timer"></param>
-    /// <param name="now"></param>
-    /// <param name="ts"></param>
-    /// <returns></returns>
-    private Boolean CheckTime(TimerX timer, Int64 now, out long ts)
+    /// <summary>按当前任务的截止时间缩短等待，Cron 与普通任务共用同一唤醒规则。</summary>
+    private Boolean CheckTime(TimerX timer, Int64 now)
     {
-        // 删除过期的，为了避免占用过多CPU资源，TimerX禁止小于10ms的任务调度
-        var p = timer.Period;
-        //if (p is < 10 and > 0)
-        //{
-        //    // 周期0表示只执行一次
-        //    if (p is < 10 and > 0) XTrace.WriteLine("为了避免占用过多CPU资源，TimerX禁止小于{1}ms<10ms的任务调度，关闭任务{0}", timer, p);
-        //    timer.Dispose();
-        //    return false;
-        //}
-
-        ts = timer.NextTick - now;
-
+        var ts = timer.NextTick - now;
         if (ts > 0)
         {
-            if (timer.Crons == null)
-            {// 缩小间隔，便于快速调用
-                if (ts < _period) _period = (Int32)ts;
-            }
-
+            if (ts < _period) _period = (Int32)ts;
             return false;
         }
 
+        var period = timer.Period;
+        if (timer.Reentrant && period > 0 && period < _period) _period = period;
         return true;
     }
 

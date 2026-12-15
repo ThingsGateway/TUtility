@@ -33,10 +33,10 @@ public class AsyncConcurrencyLimiterTests
     [Fact]
     public async Task WaitAsync_WithinLimit_ShouldCompleteImmediately()
     {
-        var limiter = new AsyncConcurrencyLimiter(5);
+        using var limiter = new AsyncConcurrencyLimiter(5);
         var task = limiter.WaitAsync(TestContext.Current.CancellationToken);
         Assert.True(task.IsCompletedSuccessfully);
-        limiter.Dispose();
+        await task;
     }
 
     [Fact]

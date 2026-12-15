@@ -1,5 +1,7 @@
 ﻿
 
+using Microsoft.Extensions.Logging;
+
 using System.Text;
 using System.Text.Json.Serialization;
 
@@ -22,7 +24,7 @@ public class LogData
     /// <summary>
     /// 级别
     /// </summary>
-    [JsonConverter(typeof(JsonStringEnumConverter<LogLevel>))]
+    [JsonConverter(typeof(LogLevelJsonConverter))]
     public LogLevel LogLevel { get; set; }
 
     /// <summary>
@@ -51,7 +53,7 @@ sealed class LogDataCache
 /// <summary>高性能日志文件读取器（支持倒序读取）</summary>
 public static class TextFileReader
 {
-    private static readonly ExpiringDictionary<(string, TouchSocket.Core.LogLevel, int), LogDataCache> _cache = new(tryDispose: false);
+    private static readonly ExpiringDictionary<(string, LogLevel, int), LogDataCache> _cache = new(tryDispose: false);
     private static readonly ExpiringDictionary<string, object> _fileLocks = new(comparer: StringComparer.OrdinalIgnoreCase, tryDispose: false);
     private static readonly ArrayPool<byte> _bytePool = ArrayPool<byte>.Shared;
     /// <summary>
@@ -103,7 +105,7 @@ public static class TextFileReader
     /// <param name="logLevel">日志级别。</param>
     /// <param name="lineCount">行数。</param>
     /// <returns>日志数据结果。</returns>
-    public static OperResult<LogData[]> LastLogData(string file, TouchSocket.Core.LogLevel logLevel, int lineCount = 200)
+    public static OperResult<LogData[]> LastLogData(string file, LogLevel logLevel, int lineCount = 200)
     {
         if (!File.Exists(file))
             return new OperResult<LogData[]>("The file path is invalid");
@@ -148,7 +150,7 @@ public static class TextFileReader
         }
     }
 
-    private static LogData[] ReadLogsInverse(FileStream fs, TouchSocket.Core.LogLevel logLevel, int lineCount, long length)
+    private static LogData[] ReadLogsInverse(FileStream fs, LogLevel logLevel, int lineCount, long length)
     {
         long ps = 0; // 保存起始位置
         using ValueListBuilder<LogData> result = new(); // 存储读取的文本内容
@@ -379,7 +381,7 @@ public static class TextFileReader
         }
 
         if (!Enum.TryParse(levelSpan, out LogLevel level))
-            level = LogLevel.Info;
+            level = LogLevel.Information;
 
         log = new LogData
         {

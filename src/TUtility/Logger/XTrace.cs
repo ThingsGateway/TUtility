@@ -1,6 +1,6 @@
-﻿using System.Runtime.InteropServices;
+﻿using Microsoft.Extensions.Logging;
 
-using TouchSocket.Core;
+using System.Runtime.InteropServices;
 
 namespace TUtility.Log;
 
@@ -10,10 +10,10 @@ public static class XTrace
     #region 写日志
 
     /// <summary>文本文件日志</summary>
-    private static ILog _Log = Logger.Null;
+    private static Logger _Log = Logger.Null;
 
     /// <summary>日志提供者，默认使用文本文件日志</summary>
-    public static ILog Log { get { InitLog(); return _Log; } set { _Log = value; } }
+    public static Logger Log { get { InitLog(); return _Log; } set { _Log = value; } }
 
     /// <summary>
     /// 未处理异常日志记录开关，默认开启
@@ -23,7 +23,7 @@ public static class XTrace
     /// <summary>输出日志</summary>
     /// <param name="msg">信息</param>
     /// <param name="logLevel">日志级别</param>
-    public static void Write(String msg, LogLevel logLevel = LogLevel.Info)
+    public static void Write(String msg, LogLevel logLevel = LogLevel.Information)
     {
         // 只过滤null，保留包含空格的字符串
         if (msg == null) return;
@@ -171,7 +171,7 @@ public static class XTrace
 
         if (useFileLog)
         {
-            var log = new LoggerGroup();
+            var log = new Loggers(string.Empty);
             log.AddLogger(ConsoleLog.Default);
             log.AddLogger(Log);
             _Log = log;

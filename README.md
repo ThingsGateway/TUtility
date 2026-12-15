@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="logo.svg" width="400" height="200" alt="TUtility Logo" />
+  <img src="logo.svg" width="112" height="112" alt="TUtility" />
 </p>
 
 <h1 align="center">TUtility - .NET 基础工具库</h1>
@@ -12,89 +12,89 @@
 
 TGateway 生态的通用基础设施、应用启动约定和编译期工具。
 
-</div>
+[中文手册](https://common.thingsgateway.cn/docs/utility/) · [English](https://common.thingsgateway.cn/en/docs/utility/) · [快速开始](https://common.thingsgateway.cn/docs/utility/quickstart/) · [API 参考](https://common.thingsgateway.cn/docs/utility/reference/) · [更新日志](https://common.thingsgateway.cn/docs/utility/changelog/) · [Changelog](https://common.thingsgateway.cn/en/docs/utility/changelog/)
 
-开发手册：[中文](https://common.thingsgateway.cn/docs/utility/) · [English](https://common.thingsgateway.cn/en/docs/utility/) · [快速开始](https://common.thingsgateway.cn/docs/utility/quickstart/) · [API 参考](https://common.thingsgateway.cn/docs/utility/reference/) · [更新日志](https://common.thingsgateway.cn/docs/utility/changelog/) · [Changelog](https://common.thingsgateway.cn/en/docs/utility/changelog/)。
+</div>
 
 ## 项目简介
 
-TUtility 面向高并发、低分配和 AOT 场景。通用功能放在 `TUtility.Core`；`TUtility` 引用 Core，提供日志、ByteBlock 集成与操作结果模型。应用宿主相关能力独立放在 `TUtility.App`，分析器和源生成器也以单独包发布。
+TUtility 面向高并发、低分配和 AOT 场景。通用功能放在 `TUtility.Core`，`TUtility` 在其基础上提供日志、ByteBlock 集成与操作结果模型。应用宿主相关能力独立放在 `TUtility.App`，分析器和源生成器也以单独包发布。
 
-## 核心能力
+## 选择 NuGet 包
 
-- 结果模型：`OperResult`、`OperResult<T>`、分页输入和 `PagedList<T>`。
-- 高性能集合：对象池、空闲对象池、过期字典、内存缓存和 `UltraMpscQueue<T>`。
-- 并发工具：异步读写锁、异步自动重置事件、并发限制器和等待锁。
-- 调度能力：Cron、同步/异步计划任务、`TimerX` 和智能触发调度器。
-- 数据处理：字节、位、BCD、CRC、编码、路径、文件、LINQ 和表达式筛选辅助工具。
-- 安全能力：JWT、RSA、对称加密、哈希和校验算法。
-- 序列化：基于 `System.Text.Json` 的统一服务、上下文和常用类型转换器。
-- 日志与运行信息：控制台/文本日志、日志读取、机器信息和运行时环境辅助。
-- 应用启动：按顺序加载 `AppStartup`，由源生成器完成编译期注册。
+TUtility 支持 .NET 10 / 11。基础工具集中在 `TUtility.Core` 中，TExcel 和 TORM 也通过这个包使用通用功能。按项目所需的能力选择包即可。
 
-## 安装
+| 需要的功能 | 安装包 | 使用指南 |
+| --- | --- | --- |
+| 缓存、对象池、队列、异步锁、`TimerX`、CRC、JSON | [TUtility.Core](https://www.nuget.org/packages/TUtility.Core) | [集合与缓存](https://common.thingsgateway.cn/docs/utility/collections/) · [并发](https://common.thingsgateway.cn/docs/utility/threading/) · [调度](https://common.thingsgateway.cn/docs/utility/scheduling/) |
+| 在 Core 基础上使用 `OperResult<T>`、日志或 TouchSocket 的 `ByteBlock` | [TUtility](https://www.nuget.org/packages/TUtility) | [操作结果](https://common.thingsgateway.cn/docs/utility/results/) · [日志](https://common.thingsgateway.cn/docs/utility/logging/) |
+| 配置加载、依赖注入、托管服务与模块化启动 | [TUtility.App](https://www.nuget.org/packages/TUtility.App) | [应用宿主](https://common.thingsgateway.cn/docs/utility/hosting/) |
+| 在编译期为 `AppStartup` 模块生成 `AppStartupRunner` | [TUtility.Generator](https://www.nuget.org/packages/TUtility.Generator) | [宿主注册示例](https://common.thingsgateway.cn/docs/utility/hosting/) |
+| 在编译期检查代码质量和性能 | [TUtility.Analyzer](https://www.nuget.org/packages/TUtility.Analyzer) | [诊断规则](https://common.thingsgateway.cn/docs/utility/analyzers/) |
 
-当前源码目标为 .NET 10 / 11。按需要选择包，无需为了通用工具引入应用宿主：
+## 快速开始
 
-只使用核心工具：
+下面的控制台程序缓存设备名称，并为一段 Modbus 报文计算 CRC16。只需引用 `TUtility.Core`。
 
-```bash
+```sh
+dotnet new console -n UtilityDemo -f net10.0
+cd UtilityDemo
 dotnet add package TUtility.Core
 ```
 
-需要日志、ByteBlock 或操作结果模型：
+将以下代码保存为 `Program.cs`。
 
-```bash
+```csharp
+using TUtility;
+using TUtility.Caching;
+
+// 设备名称在缓存中保留 60 秒。
+using var cache = new MemoryCache<string, string>();
+cache.Set("device:P-001", "进水泵", expire: 60);
+if (cache.TryGetValue("device:P-001", out var name))
+{
+    Console.WriteLine(name);
+}
+
+// 只计算校验字节，保持报文正文不变。
+byte[] payload = [0x01, 0x03, 0x00, 0x00, 0x00, 0x02];
+var crc = CrcHelper.Crc16Only(payload.AsSpan());
+Console.WriteLine(Convert.ToHexString(crc));
+```
+
+执行 `dotnet run`，控制台先显示 `进水泵`，再显示 `C40B`。结果按 Modbus 的发送顺序排列，低字节 `C4` 在前。其他报文格式见[字节转换与校验](https://common.thingsgateway.cn/docs/utility/data/)。
+
+## 接入已有应用
+
+如果只需要结果模型、日志和缓冲区，可在项目目录安装 `TUtility`，它会同时引入 Core。
+
+```sh
 dotnet add package TUtility
 ```
 
-`TExcel` 和 `TORM` 的工具库依赖为 `TUtility.Core`。通用工具的命名空间为 `TUtility`；`Runtime.TickCount64`、缓存、对象池和定时调度均可独立使用。
+如果需要按顺序启动多个 `AppStartup` 模块，在宿主项目中安装应用包及生成器。具体入口见[模块注册与配置](https://common.thingsgateway.cn/docs/utility/hosting/)。
 
-需要模块化应用启动和配置能力：
-
-```bash
+```sh
 dotnet add package TUtility.App
 dotnet add package TUtility.Generator
 ```
 
-需要编译期诊断：
+## 核心能力
 
-```bash
-dotnet add package TUtility.Analyzer
-```
+- **集合与并发**。对象池、空闲对象池、过期字典、内存缓存、`UltraMpscQueue<T>`、异步读写锁、异步自动重置事件和并发限制器。
+- **调度**。Cron、同步与异步计划任务、`TimerX` 和智能触发调度器。
+- **数据处理**。字节、位、BCD、CRC、编码、路径、文件、LINQ 和表达式筛选。
+- **安全与序列化**。JWT、RSA、对称加密、哈希、校验算法及基于 `System.Text.Json` 的[序列化服务和常用类型转换器](https://common.thingsgateway.cn/docs/utility/serialization/)。
+- **结果与日志**。`OperResult`、`OperResult<T>`、分页输入和 `PagedList<T>`，控制台与文本日志、日志读取、机器信息和运行时信息。
+- **应用启动**。由源生成器完成编译期注册，按顺序加载 `AppStartup`。
 
-## 项目组成
+## 源码导航
 
-| 模块 | 路径 | 说明 |
-| --- | --- | --- |
-| `TUtility.Core` | `src/TUtility.Core` | 通用类型、集合、缓存、异步原语、调度、机器信息和 JSON |
-| `TUtility` | `src/TUtility` | 引用 Core，提供日志、ByteBlock 集成、`IOperResult` 和操作结果实现 |
-| `TUtility.App` | `src/TUtility.App` | 模块化启动、配置加载、托管服务与应用选项 |
-| `TUtility.Analyzer` | `analyzer/TUtility.Analyzer` | 编译期代码质量和性能诊断 |
-| `TUtility.Generator` | `analyzer/TUtility.Generator` | `AppStartup` 编译期发现与启动代码生成 |
-| 自动化测试 | `test/TUtility.Test` | 核心集合、并发、安全、转换和调度测试 |
-| 性能测试 | `benchmark/TUtility.Benchmark` | BenchmarkDotNet 基准项目 |
-
-## 项目结构
-
-```text
-TUtility/
-|-- analyzer/
-|   |-- TUtility.Analyzer/
-|   `-- TUtility.Generator/
-|-- src/
-|   |-- TUtility.Core/
-|   |-- TUtility/
-|   `-- TUtility.App/
-|-- test/TUtility.Test/
-|-- benchmark/TUtility.Benchmark/
-|-- Directory.Build.props
-`-- TUtility.slnx
-```
+[Core](src/TUtility.Core) · [日志与操作结果](src/TUtility) · [应用宿主](src/TUtility.App) · [源生成器](analyzer/TUtility.Generator) · [分析器](analyzer/TUtility.Analyzer) · [测试](test/TUtility.Test) · [性能基准](benchmark/TUtility.Benchmark)
 
 ## 构建与测试
 
-在本仓库根目录执行。完整多目标构建需要 .NET 11 SDK；以下命令将目标限定为 .NET 10，可使用 .NET 10 SDK：
+完整多目标构建需要 .NET 11 SDK。使用 .NET 10 SDK 时，在本仓库根目录执行以下命令。
 
 ```bash
 dotnet build TUtility.slnx -c Release -p:OtherTargetFrameworks=net10.0
@@ -111,11 +111,8 @@ Release 构建会生成 NuGet 包并输出到上级 `nupkgs` 目录。
 
 ## 相关资源
 
-- 官方文档：https://common.thingsgateway.cn/docs/utility/
-- Gitee：https://gitee.com/ThingsGateway/TUtility
-- GitHub：https://github.com/kimdiego2098/ThingsGateway
-- QQ 群：605534569
+[Gitee 源码](https://gitee.com/ThingsGateway/TUtility) · [TGateway](https://github.com/kimdiego2098/ThingsGateway) · QQ 群 605534569
 
 ## 许可证
 
-本项目使用 [Apache-2.0](LICENSE) 协议。
+TUtility 采用 [Apache License 2.0](LICENSE)。

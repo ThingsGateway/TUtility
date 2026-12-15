@@ -14,7 +14,7 @@ public static class ScheduledTaskHelper
     /// <param name="log">日志接口。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>调度任务。</returns>
-    public static IScheduledTask GetTask(string interval, Func<object?, CancellationToken, Task> func, object? state, TouchSocket.Core.ILog log, CancellationToken cancellationToken)
+    public static IScheduledTask GetTask(string interval, Func<object?, CancellationToken, Task> func, object? state, Microsoft.Extensions.Logging.ILogger log, CancellationToken cancellationToken)
     {
         if (int.TryParse(interval, out int intervalV))
         {
@@ -35,7 +35,7 @@ public static class ScheduledTaskHelper
     /// <param name="log">日志接口。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>调度任务。</returns>
-    public static IScheduledTask GetTask(string interval, Func<object?, CancellationToken, ValueTask> func, object? state, TouchSocket.Core.ILog log, CancellationToken cancellationToken)
+    public static IScheduledTask GetTask(string interval, Func<object?, CancellationToken, ValueTask> func, object? state, Microsoft.Extensions.Logging.ILogger log, CancellationToken cancellationToken)
     {
         if (int.TryParse(interval, out int intervalV))
         {
@@ -56,7 +56,7 @@ public static class ScheduledTaskHelper
     /// <param name="log">日志接口。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>调度任务。</returns>
-    public static IScheduledTask GetTask(string interval, Action<object?, CancellationToken> action, object? state, TouchSocket.Core.ILog log, CancellationToken cancellationToken)
+    public static IScheduledTask GetTask(string interval, Action<object?, CancellationToken> action, object? state, Microsoft.Extensions.Logging.ILogger log, CancellationToken cancellationToken)
     {
         if (int.TryParse(interval, out int intervalV))
         {

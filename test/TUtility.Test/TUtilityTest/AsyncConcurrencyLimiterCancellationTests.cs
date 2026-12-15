@@ -94,10 +94,10 @@ public sealed class AsyncConcurrencyLimiterCancellationTests
 
     /// <summary>消费取消结果后，空闲节点不能继续保留已经释放的请求取消源。</summary>
     [Fact]
-    public void ConsumedCancellation_DoesNotRetainTokenSource()
+    public async Task ConsumedCancellation_DoesNotRetainTokenSource()
     {
         using var signal = new AsyncConcurrencyLimiter(1, 0);
-        var source = CancelAndConsume(signal);
+        var source = await CancelAndConsumeAsync(signal);
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
@@ -130,12 +130,12 @@ public sealed class AsyncConcurrencyLimiterCancellationTests
 
     /// <summary>在独立栈帧中完成取消与消费，返回仅用于核对请求是否仍被节点保留的弱引用。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CancelAndConsume(AsyncConcurrencyLimiter signal)
+    private static async ValueTask<WeakReference> CancelAndConsumeAsync(AsyncConcurrencyLimiter signal)
     {
         using var source = new CancellationTokenSource();
         var waiting = signal.WaitAsync(source.Token);
         source.Cancel();
-        Assert.ThrowsAny<OperationCanceledException>(() => waiting.GetAwaiter().GetResult());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await waiting);
         return new WeakReference(source);
     }
 
@@ -163,25 +163,30 @@ public sealed class AsyncConcurrencyLimiterCancellationTests
 
     /// <summary>固定生命周期令牌与正超时的热路径复用节点，分配预算阻止恢复逐次等待对象。</summary>
     [Fact]
-    public void RepeatedCancelableWaits_ReuseConsumedNodes()
+    public async Task RepeatedCancelableWaits_ReuseConsumedNodes()
     {
         using var gate = new AsyncConcurrencyLimiter(1);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        for (var i = 0; i < 1000; i++) WaitOnce();
+        await WaitRepeatedlyAsync(1000);
+        var measurementThread = Environment.CurrentManagedThreadId;
         var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 10000; i++) WaitOnce();
+        await WaitRepeatedlyAsync(10000);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(measurementThread, Environment.CurrentManagedThreadId);
         Assert.InRange(allocated, 0, 80000);
         Assert.Equal(1, gate.CurrentCount);
 
         /// <summary>先占满再排队，交付并消费结果后才归还许可，保证每轮都经过等待节点。</summary>
-        void WaitOnce()
+        async ValueTask WaitRepeatedlyAsync(int count)
         {
-            gate.WaitAsync(lifetime.Token).GetAwaiter().GetResult();
-            var waiting = gate.WaitAsync(1000, lifetime.Token);
-            gate.Release();
-            if (!waiting.GetAwaiter().GetResult()) throw new InvalidOperationException("Unexpected timeout.");
-            gate.Release();
+            for (var index = 0; index < count; index++)
+            {
+                await gate.WaitAsync(lifetime.Token);
+                var waiting = gate.WaitAsync(1000, lifetime.Token);
+                gate.Release();
+                if (!await waiting) throw new InvalidOperationException("Unexpected timeout.");
+                gate.Release();
+            }
         }
     }
 
