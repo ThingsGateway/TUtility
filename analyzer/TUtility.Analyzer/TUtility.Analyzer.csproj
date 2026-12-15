@@ -1,7 +1,8 @@
-﻿<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishTrimmed;PublishAot">
+﻿<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishTrimmed;PublishAot;TargetFramework">
 	<Import Project="..\..\PackNuget.props" />
 	<PropertyGroup>
-		<TargetFrameworks>netstandard2.0</TargetFrameworks>
+		<!-- VS 合并还原与发布时，分析器必须使用自己的框架，不能继承宿主的发布框架。 -->
+		<TargetFramework>netstandard2.0</TargetFramework>
 		<!-- 分析器仅供编译器加载，不参与宿主应用的发布裁剪或本机编译。 -->
 		<PublishTrimmed>false</PublishTrimmed>
 		<PublishAot>false</PublishAot>
