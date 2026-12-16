@@ -27,9 +27,9 @@
 			CS8765;CS8603;CS8602;CS8600;CS8601;
 
 		</NoWarn>
-		<TouchSocketVersion>5.0.0-beta.510</TouchSocketVersion>
-		<TUtilityVersion>2.1.9</TUtilityVersion>
-		<TUtilityAnalyzerVersion>2.0.38</TUtilityAnalyzerVersion>
+		<TouchSocketVersion>5.0.0-beta.512</TouchSocketVersion>
+		<TUtilityVersion>2.2.1</TUtilityVersion>
+		<TUtilityAnalyzerVersion>2.2.1</TUtilityAnalyzerVersion>
 		<LangVersion>preview</LangVersion>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
