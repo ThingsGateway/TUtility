@@ -930,12 +930,7 @@ namespace System.Collections.Concurrent
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void ResizeOnReprobeCheck(int reprobeCount)
         {
-            // must be ^2 - 1
-            const int reprobeCheckPeriod = 16 - 1;
-
-            // once per reprobeCheckPeriod, check if the table is crowded
-            // and initiate a resize
-            if ((reprobeCount & reprobeCheckPeriod) == 0)
+            if ((reprobeCount & REPROBE_CHECK_MASK) == 0)
             {
                 ReprobeResizeCheckSlow();
             }

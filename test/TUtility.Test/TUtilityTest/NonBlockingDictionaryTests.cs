@@ -471,6 +471,37 @@ public class NonBlockingDictionaryTests
     }
 
     /// <summary>
+    /// 同哈希键在小表达到拥挤阈值时才扩容，删除链中键后仍能查找和更新链尾。
+    /// </summary>
+    [Fact]
+    public void Resize_SmallConstantHashCluster_ShouldGrowOnlyAtCrowdingThreshold()
+    {
+        var dict = new NonBlockingDictionary<int, int>(new ConstantHashComparer<int>());
+        for (int key = 1; key <= 15; key++)
+        {
+            Assert.True(dict.TryAdd(key, key));
+        }
+        Assert.Equal(23, GetTableCapacity(dict));
+
+        Assert.Equal(16, dict.GetOrAdd(16, static key => key));
+        _ = dict.ToArray();
+        Assert.Equal(47, GetTableCapacity(dict));
+        Assert.True(dict.TryRemove(8, out int removed));
+        Assert.Equal(8, removed);
+        Assert.False(dict.ContainsKey(8));
+        Assert.True(dict.TryUpdate(16, -16, 16));
+        Assert.Equal(-16, dict.GetOrAdd(16, static key => key));
+        Assert.True(dict.TryAdd(8, 8));
+
+        Assert.Equal(16, dict.Count);
+        for (int key = 1; key <= 16; key++)
+        {
+            Assert.Equal(key == 16 ? -16 : key, dict[key]);
+        }
+        Assert.Equal(47, GetTableCapacity(dict));
+    }
+
+    /// <summary>
     /// 验证固定哈希碰撞下的写入、更新和删除均可跨越多轮分段扩容。
     /// </summary>
     [Fact]

@@ -6,6 +6,28 @@ namespace TUtility.Test.CommonTest;
 
 public class UltraMpscQueueTests
 {
+    /// <summary>首段与后续常规段大小不同时，交替查看、单取和批取仍保持顺序及计数。</summary>
+    [Fact]
+    public void DrainAcrossFirstAndRegularSegments_PreservesOrder()
+    {
+        var queue = new UltraMpscQueue<int>();
+        for (var i = 0; i < 300; i++) queue.Enqueue(i);
+
+        var first = new int[32];
+        Assert.Equal(first.Length, queue.DrainArray(first));
+        Assert.Equal(Enumerable.Range(0, 32), first);
+        Assert.True(queue.TryPeek(out var peek));
+        Assert.Equal(32, peek);
+        Assert.True(queue.TryDequeue(out var next));
+        Assert.Equal(peek, next);
+
+        var remainder = new int[267];
+        Assert.Equal(remainder.Length, queue.DrainSpan(remainder));
+        Assert.Equal(Enumerable.Range(33, 267), remainder);
+        Assert.True(queue.IsEmpty);
+        Assert.False(queue.TryPeek(out _));
+    }
+
     [Fact]
     public void UltraMpscQueue_SingleThread_EnqueueDequeue()
     {

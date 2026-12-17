@@ -11,9 +11,12 @@ using System.Threading;
 /// <summary>
 /// 高性能多生产者单消费者队列。
 /// </summary>
+/// <remarks>生产者可能在消费者读取写入位置后才连上下一段。查看和出队都须等当前段的所有槽位已消费才能跨段。</remarks>
 /// <typeparam name="T">元素类型。</typeparam>
 public sealed class UltraMpscQueue<T>
 {
+    /// <summary>低频队列只需小首段；用完后恢复常规分段大小，避免持续写入时频繁换段。</summary>
+    const int InitialSegmentSize = 32;
     const int SegmentSize = 256;
 
     /// <summary>
@@ -21,6 +24,9 @@ public sealed class UltraMpscQueue<T>
     /// </summary>
     sealed class Segment
     {
+        /// <summary>两块租用数组共同使用的逻辑边界，不依赖数组池实际返回长度。</summary>
+        public readonly int Capacity;
+
         public readonly T[] Buffer;
 
         /// <summary>以零和一标识槽位是否发布，并提供生产者到消费者的内存屏障。</summary>
@@ -32,11 +38,12 @@ public sealed class UltraMpscQueue<T>
         /// <summary>
         /// 从共享数组池租用数据区和发布标记区。
         /// </summary>
-        public Segment()
+        public Segment(int capacity)
         {
-            Buffer = ArrayPool<T>.Shared.Rent(SegmentSize);
-            Sequence = ArrayPool<byte>.Shared.Rent(SegmentSize);
-            Array.Clear(Sequence, 0, SegmentSize);
+            Capacity = capacity;
+            Buffer = ArrayPool<T>.Shared.Rent(capacity);
+            Sequence = ArrayPool<byte>.Shared.Rent(capacity);
+            Array.Clear(Sequence, 0, capacity);
         }
 
         /// <summary>
@@ -76,7 +83,7 @@ public sealed class UltraMpscQueue<T>
     /// </summary>
     public UltraMpscQueue()
     {
-        var seg = new Segment();
+        var seg = new Segment(InitialSegmentSize);
         _head = _tail = seg;
     }
 
@@ -92,7 +99,7 @@ public sealed class UltraMpscQueue<T>
             var tail = _tail;
             int index = Interlocked.Increment(ref tail.WriteIndex) - 1;
 
-            if (index < SegmentSize)
+            if (index < tail.Capacity)
             {
                 tail.Buffer[index] = item;
                 Interlocked.Increment(ref _count);
@@ -100,9 +107,9 @@ public sealed class UltraMpscQueue<T>
                 return;
             }
 
-            if (index == SegmentSize)
+            if (index == tail.Capacity)
             {
-                var newSeg = new Segment();
+                var newSeg = new Segment(SegmentSize);
 
                 if (Interlocked.CompareExchange(ref tail.Next, newSeg, null) == null)
                 {
@@ -137,9 +144,7 @@ public sealed class UltraMpscQueue<T>
         while (true)
         {
             int read = head.ReadIndex;
-            int write = Volatile.Read(ref head.WriteIndex);
-
-            if (read >= write || read >= SegmentSize)
+            if (read >= head.Capacity)
             {
                 var next = Volatile.Read(ref head.Next);
                 if (next == null)
@@ -148,13 +153,10 @@ public sealed class UltraMpscQueue<T>
                     return false;
                 }
 
-                if (read >= SegmentSize || (read >= write && write <= SegmentSize))
-                {
-                    _head = next;
-                    head.Return();
-                    head = next;
-                    continue;
-                }
+                _head = next;
+                head.Return();
+                head = next;
+                continue;
             }
 
             if (Volatile.Read(ref head.Sequence[read]) == 0)
@@ -216,7 +218,7 @@ public sealed class UltraMpscQueue<T>
             int read = head.ReadIndex;
             int write = Volatile.Read(ref head.WriteIndex);
 
-            if (read >= SegmentSize)
+            if (read >= head.Capacity)
             {
                 var next = Volatile.Read(ref head.Next);
                 if (next == null)
@@ -229,18 +231,9 @@ public sealed class UltraMpscQueue<T>
             }
 
             if (read >= write)
-            {
-                var next = Volatile.Read(ref head.Next);
-                if (next == null)
-                    break;
+                break;
 
-                _head = next;
-                head.Return();
-                head = next;
-                continue;
-            }
-
-            int available = Math.Min(write - read, SegmentSize - read);
+            int available = Math.Min(write - read, head.Capacity - read);
             int toCopy = Math.Min(available, dst.Length - count);
 
             Prefetch(ref head.Buffer[read]);
@@ -283,7 +276,7 @@ public sealed class UltraMpscQueue<T>
             int read = head.ReadIndex;
             int write = Volatile.Read(ref head.WriteIndex);
 
-            if (read >= SegmentSize)
+            if (read >= head.Capacity)
             {
                 var next = Volatile.Read(ref head.Next);
                 if (next == null)
@@ -296,18 +289,9 @@ public sealed class UltraMpscQueue<T>
             }
 
             if (read >= write)
-            {
-                var next = Volatile.Read(ref head.Next);
-                if (next == null)
-                    break;
+                break;
 
-                _head = next;
-                head.Return();
-                head = next;
-                continue;
-            }
-
-            int available = Math.Min(write - read, SegmentSize - read);
+            int available = Math.Min(write - read, head.Capacity - read);
             int toCopy = Math.Min(available, dst.Length - count);
 
             Prefetch(ref head.Buffer[read]);
@@ -347,21 +331,8 @@ public sealed class UltraMpscQueue<T>
         while (true)
         {
             int read = head.ReadIndex;
-            int write = Volatile.Read(ref head.WriteIndex);
 
-            if (read >= SegmentSize)
-            {
-                var next = Volatile.Read(ref head.Next);
-                if (next == null)
-                {
-                    item = default!;
-                    return false;
-                }
-                head = next;
-                continue;
-            }
-
-            if (read >= write)
+            if (read >= head.Capacity)
             {
                 var next = Volatile.Read(ref head.Next);
                 if (next == null)

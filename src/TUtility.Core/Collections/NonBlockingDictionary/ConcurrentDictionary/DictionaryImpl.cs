@@ -49,12 +49,17 @@ namespace System.Collections.Concurrent
         protected const int REPROBE_LIMIT = 4;
         protected const int REPROBE_LIMIT_SHIFT = 8;
 
+        /// <summary>每额外探测 16 次检查一次拥挤度，掩码取检查周期减一。</summary>
+        protected const int REPROBE_CHECK_MASK = 16 - 1;
+
         /// <summary>
-        /// 根据逻辑容量计算允许的最大探测次数，所有读写路径必须使用同一上限。
+        /// 读、写、删除和迁移共用首槽之后的最大探测次数。
         /// </summary>
+        /// <remarks>小表允许一组同哈希键用满首个检查周期内的槽位，最多绕表一周。大表按容量增加探测次数。</remarks>
         protected static int ReprobeLimit(int capacity)
         {
-            return REPROBE_LIMIT + (capacity >> REPROBE_LIMIT_SHIFT);
+            int scaledLimit = REPROBE_LIMIT + (capacity >> REPROBE_LIMIT_SHIFT);
+            return Math.Min(capacity - 1, Math.Max(REPROBE_CHECK_MASK, scaledLimit));
         }
 
         protected static bool EntryValueNullOrDead(object entryValue)
