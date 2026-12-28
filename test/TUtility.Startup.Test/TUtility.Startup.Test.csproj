@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 模块初始化和宿主全局状态都与进程绑定，独立验证首次加载和多宿主边界。 -->
+  <PropertyGroup>
+    <TargetFrameworks>$(OtherTargetFrameworks)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableAOT>false</EnableAOT>
+    <DisablePerfAnalyzer>true</DisablePerfAnalyzer>
+    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="$(NET11Version)" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
+    <!-- 测试程序集自身及运行时编译的独立模块使用同一份实际生成器。 -->
+    <ProjectReference Include="../../analyzer/TUtility.Generator/TUtility.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TUtility.App\TUtility.App.csproj" />
+    <!-- 仅以别名引用模块，宿主代码不使用它的类型，验证未暴露在全局命名空间的模块也能自动激活。 -->
+    <ProjectReference Include="../TUtility.Startup.TestModule/TUtility.Startup.TestModule.csproj" Aliases="startupModule" />
+  </ItemGroup>
+</Project>

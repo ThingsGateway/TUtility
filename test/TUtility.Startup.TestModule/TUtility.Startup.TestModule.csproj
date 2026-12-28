@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 模拟不向宿主公开任何业务类型、只通过启动项提供服务的内置模块。 -->
+  <PropertyGroup>
+    <TargetFrameworks>$(OtherTargetFrameworks)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <EnableAOT>false</EnableAOT>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/TUtility.App/TUtility.App.csproj" />
+    <ProjectReference Include="../../analyzer/TUtility.Generator/TUtility.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

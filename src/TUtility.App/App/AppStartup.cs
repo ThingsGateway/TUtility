@@ -8,7 +8,8 @@ namespace TUtility;
 /// 应用启动配置基类。
 /// <para>
 /// 继承此类可实现应用启动时的服务注册和配置初始化。
-/// 源生成器会自动扫描所有继承此类的非抽象类，并生成 <c>AppStartupRunner</c> 类来统一执行初始化。
+/// 可执行宿主和定义启动类的项目均引用 TUtility.Generator。宿主自动激活引用的内置模块，
+/// 各模块加载时向 <see cref="AppStartupRunner"/> 登记自身工厂。
 /// </para>
 /// <para>
 /// 执行顺序通过 <see cref="Order"/> 属性或 <see cref="AppStartupOrderAttribute"/> 特性指定，

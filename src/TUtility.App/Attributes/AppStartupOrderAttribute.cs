@@ -5,11 +5,7 @@ namespace TUtility;
 /// <summary>
 /// 指定 <see cref="AppStartup"/> 子类的执行顺序特性。
 /// <para>
-/// 当 <see cref="AppStartup"/> 子类定义在引用的程序集中时，
-/// 源生成器无法解析其 <c>Order</c> 属性的表达式体，因此需要使用此特性来标注执行顺序。
-/// </para>
-/// <para>
-/// 对于当前项目中定义的 <see cref="AppStartup"/> 子类，可以使用此特性或直接重写 <c>Order</c> 属性。
+/// 特性值优先于实例的 <see cref="AppStartup.Order"/>，未标注时按实际属性值排序。
 /// </para>
 /// </summary>
 /// <example>

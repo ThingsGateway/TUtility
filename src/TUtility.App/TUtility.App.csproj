@@ -29,6 +29,8 @@
 
 	<ItemGroup>
 	  <ProjectReference Include="..\TUtility\TUtility.csproj" />
+	  <!-- 基础服务也由所属模块登记，宿主无需另外创建 TUtilityStartup。 -->
+	  <ProjectReference Include="..\..\analyzer\TUtility.Generator\TUtility.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
 	</ItemGroup>
 
 </Project>

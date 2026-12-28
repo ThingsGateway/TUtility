@@ -3,421 +3,173 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text;
 
 namespace TUtility.Analyzers;
 
-/// <summary>
-/// 应用启动类型收集器源生成器。
-/// <para>
-/// 该生成器会扫描当前编译项目及其引用的所有程序集，查找所有继承自 <c>AppStartup</c> 的非抽象类，
-/// 并生成 <c>AppStartupRunner</c> 静态类，提供统一的初始化入口方法。
-/// </para>
-/// <para>
-/// 支持两种方式指定执行顺序：
-/// <list type="bullet">
-///   <item><description>当前项目中的类：通过 <c>Order</c> 属性或 <c>AppStartupOrderAttribute</c> 特性指定</description></item>
-///   <item><description>引用程序集中的类：必须通过 <c>AppStartupOrderAttribute</c> 特性指定</description></item>
-/// </list>
-/// </para>
-/// </summary>
+/// <summary>仅为本程序集声明的启动项生成工厂，模块加载时登记，容器初始化时再创建实例。</summary>
 [Generator]
 public sealed class AppStartupGenerator : IIncrementalGenerator
 {
-    /// <summary>
-    /// AppStartup 基类的完全限定名。
-    /// </summary>
-    private const string AppStartupFullName = "TUtility.AppStartup";
+    /// <summary>无法由模块直接创建的启动项不应阻断同一程序集的其他注册。</summary>
+    private static readonly DiagnosticDescriptor _invalidConstructor = new(
+        "TUS001", "Startup cannot be registered",
+        "Startup '{0}' must be accessible in its module and callable without arguments",
+        "Usage", DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
-    /// <summary>
-    /// AppStartupOrderAttribute 特性的完全限定名。
-    /// </summary>
-    private const string AppStartupOrderAttributeFullName = "TUtility.AppStartupOrderAttribute";
-
-    /// <summary>
-    /// 初始化源生成器。
-    /// </summary>
-    /// <param name="context">增量生成器初始化上下文。</param>
+    /// <summary>本地声明决定模块登记哪些工厂，可执行项目的编译引用决定需要激活哪些模块。</summary>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var syntaxStartupTypes = context.SyntaxProvider
-            .CreateSyntaxProvider(
-                predicate: static (node, _) => node is ClassDeclarationSyntax cds && cds.BaseList != null,
-                transform: static (ctx, ct) => GetStartupInfoFromSyntax(ctx, ct))
-            .Where(static info => info is not null);
+        var startups = context.SyntaxProvider.CreateSyntaxProvider(
+            static (node, _) => node is ClassDeclarationSyntax { BaseList: not null },
+            static (syntax, token) => GetStartup(syntax, token))
+            .Where(static item => item.HasValue)
+            .Select(static (item, _) => item!.Value);
 
-        var combined = context.CompilationProvider.Combine(syntaxStartupTypes.Collect());
+        var assemblyName = context.CompilationProvider.Select(static (compilation, _) => compilation.AssemblyName ?? string.Empty);
+        context.RegisterSourceOutput(startups.Collect().Combine(assemblyName),
+            static (output, input) => GenerateModule(output, input.Left, input.Right));
 
-        context.RegisterSourceOutput(combined, static (spc, pair) =>
+        var references = context.CompilationProvider.Select(static (compilation, token) => GetModuleReferences(compilation, token));
+        context.RegisterSourceOutput(references, static (output, source) =>
         {
-            var (compilation, syntaxTypes) = pair;
-            var allTypes = GetAllStartupTypes(compilation, syntaxTypes!, spc.CancellationToken);
-
-            if (allTypes.IsEmpty)
-                return;
-
-            GenerateSource(spc, allTypes);
+            if (source != null) output.AddSource("AppStartupReferences.g.cs", source);
         });
     }
 
-    /// <summary>
-    /// 从语法节点获取启动类型信息。
-    /// <para>此方法用于分析当前编译项目中的类定义，可以精确解析 Order 属性值。</para>
-    /// </summary>
-    /// <param name="ctx">生成器语法上下文。</param>
-    /// <param name="ct">取消令牌。</param>
-    /// <returns>启动类型信息，如果不是有效的启动类型则返回 null。</returns>
-    private static StartupInfo? GetStartupInfoFromSyntax(GeneratorSyntaxContext ctx, System.Threading.CancellationToken ct)
+    /// <summary>按程序集名生成可从引用程序集访问的唯一标记，转义标点及下划线以区分点号和同名分隔符。</summary>
+    private static string GetModuleName(string assemblyName)
     {
-        var classDecl = (ClassDeclarationSyntax)ctx.Node;
-        var symbol = ctx.SemanticModel.GetDeclaredSymbol(classDecl, ct);
-        if (symbol is null || symbol.IsAbstract || symbol.IsStatic)
-            return null;
-
-        var appStartupType = ctx.SemanticModel.Compilation.GetTypeByMetadataName(AppStartupFullName);
-        if (appStartupType is null || !InheritsFrom(symbol, appStartupType))
-            return null;
-
-        int order = GetOrderFromSyntax(classDecl, ctx.SemanticModel, ct);
-
-        return new StartupInfo(
-            symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-            order);
+        var name = new StringBuilder("AppStartupModule_");
+        foreach (var character in assemblyName)
+        {
+            if (character is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9')
+                name.Append(character);
+            else
+                name.Append('_').Append(((int)character).ToString("X4", CultureInfo.InvariantCulture));
+        }
+        return name.ToString();
     }
 
-    /// <summary>
-    /// 获取所有启动类型（包括当前项目和引用程序集中的类型）。
-    /// </summary>
-    /// <param name="compilation">编译对象。</param>
-    /// <param name="syntaxTypes">从语法分析获取的类型列表。</param>
-    /// <param name="ct">取消令牌。</param>
-    /// <returns>所有启动类型的信息集合。</returns>
-    private static ImmutableArray<StartupInfo> GetAllStartupTypes(
-        Compilation compilation,
-        ImmutableArray<StartupInfo?> syntaxTypes,
-        System.Threading.CancellationToken ct)
+    /// <summary>仅查询约定的模块标记。保留静态类型引用，使未直接使用业务类型的项目在裁剪后仍会运行初始化器。</summary>
+    private static string? GetModuleReferences(Compilation compilation, CancellationToken token)
     {
-        var appStartupType = compilation.GetTypeByMetadataName(AppStartupFullName);
-        if (appStartupType is null)
-            return ImmutableArray<StartupInfo>.Empty;
+        if (compilation.Options.OutputKind is not (OutputKind.ConsoleApplication or OutputKind.WindowsApplication or OutputKind.WindowsRuntimeApplication))
+            return null;
 
-        var result = ImmutableArray.CreateBuilder<StartupInfo>();
-        var processedTypes = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var info in syntaxTypes)
-        {
-            if (info is not null)
-            {
-                processedTypes.Add(info.FullyQualifiedName);
-                result.Add(info);
-            }
-        }
-
+        var modules = new SortedSet<string>(StringComparer.Ordinal);
+        var externAliases = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var reference in compilation.References)
         {
-            ct.ThrowIfCancellationRequested();
+            token.ThrowIfCancellationRequested();
+            if (compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol assembly) continue;
+            var marker = "TUtility.Generated." + GetModuleName(assembly.Name);
+            if (assembly.GetTypeByMetadataName(marker) is not { DeclaredAccessibility: Accessibility.Public, IsStatic: true }) continue;
 
-            var assemblySymbol = compilation.GetAssemblyOrModuleSymbol(reference) as IAssemblySymbol;
-            if (assemblySymbol is null)
+            // 仅通过别名引用的程序集无法用 global:: 访问，任取一个已声明的别名即可定位标记。
+            var aliases = reference.Properties.Aliases;
+            var qualifier = "global";
+            if (!aliases.IsDefaultOrEmpty && !aliases.Contains("global"))
+            {
+                qualifier = "@" + aliases[0];
+                externAliases.Add(qualifier);
+            }
+            modules.Add(qualifier + "::" + marker);
+        }
+        if (modules.Count == 0) return null;
+
+        var directives = new StringBuilder();
+        foreach (var alias in externAliases)
+            directives.Append("extern alias ").Append(alias).AppendLine(";");
+        var calls = new StringBuilder();
+        foreach (var marker in modules)
+        {
+            calls.Append("        global::System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(typeof(")
+                .Append(marker).AppendLine(").Module.ModuleHandle);");
+        }
+        return $$"""
+            {{directives}}namespace TUtility.Generated;
+
+            /// <summary>在宿主构建服务容器之前激活随本次编译引用的内置模块。</summary>
+            internal static class AppStartupReferences
+            {
+                /// <summary>每个程序集由 CLR 执行自己的模块初始化器，已加载模块不会重复登记。</summary>
+                [global::System.Runtime.CompilerServices.ModuleInitializer]
+                internal static void Initialize()
+                {
+            {{calls}}    }
+            }
+            """;
+    }
+
+    /// <summary>只检查当前声明的继承链。由编译器解析无实参调用，保留重载选择和默认值语义。</summary>
+    private static (string Name, int? Order, Location? Invalid)? GetStartup(GeneratorSyntaxContext context, CancellationToken token)
+    {
+        var declaration = (ClassDeclarationSyntax)context.Node;
+        var model = context.SemanticModel;
+        var type = model.GetDeclaredSymbol(declaration, token);
+        if (type == null || type.IsAbstract || type.IsGenericType) return null;
+
+        var compilation = model.Compilation;
+        var startup = compilation.GetTypeByMetadataName("TUtility.AppStartup");
+        if (startup == null) return null;
+        var parent = type.BaseType;
+        while (parent != null && !SymbolEqualityComparer.Default.Equals(parent, startup))
+            parent = parent.BaseType;
+        if (parent == null) return null;
+
+        var name = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var creation = SyntaxFactory.ObjectCreationExpression(SyntaxFactory.ParseTypeName(name))
+            .WithArgumentList(SyntaxFactory.ArgumentList());
+        var constructor = model.GetSpeculativeSymbolInfo(declaration.SpanStart, creation, SpeculativeBindingOption.BindAsExpression).Symbol;
+        if (type.IsFileLocal || constructor == null || !compilation.IsSymbolAccessibleWithin(constructor, compilation.Assembly))
+            return (name, null, declaration.Identifier.GetLocation());
+
+        var attribute = compilation.GetTypeByMetadataName("TUtility.AppStartupOrderAttribute");
+        foreach (var item in type.GetAttributes())
+        {
+            if (attribute != null && SymbolEqualityComparer.Default.Equals(item.AttributeClass, attribute)
+                && item.ConstructorArguments.Length == 1 && item.ConstructorArguments[0].Value is int order)
+                return (name, order, null);
+        }
+        return (name, null, null);
+    }
+
+    /// <summary>合并分部声明，特性未指定顺序时由运行器读取同一实例的 Order。</summary>
+    private static void GenerateModule(SourceProductionContext output, ImmutableArray<(string Name, int? Order, Location? Invalid)> items, string assemblyName)
+    {
+        if (items.IsDefaultOrEmpty) return;
+        var registrations = new StringBuilder();
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in items.OrderBy(static item => item.Name, StringComparer.Ordinal))
+        {
+            if (!names.Add(item.Name)) continue;
+            if (item.Invalid != null)
+            {
+                output.ReportDiagnostic(Diagnostic.Create(_invalidConstructor, item.Invalid, item.Name));
                 continue;
-
-            CollectStartupTypesFromAssembly(assemblySymbol.GlobalNamespace, appStartupType, compilation, processedTypes, result, ct);
-        }
-
-        return result.ToImmutable();
-    }
-
-    /// <summary>
-    /// 从程序集的命名空间中收集启动类型。
-    /// </summary>
-    /// <param name="namespaceSymbol">命名空间符号。</param>
-    /// <param name="appStartupType">AppStartup 基类符号。</param>
-    /// <param name="compilation">编译对象。</param>
-    /// <param name="processedTypes">已处理的类型集合，用于去重。</param>
-    /// <param name="result">结果集合。</param>
-    /// <param name="ct">取消令牌。</param>
-    private static void CollectStartupTypesFromAssembly(
-        INamespaceSymbol namespaceSymbol,
-        INamedTypeSymbol appStartupType,
-        Compilation compilation,
-        HashSet<string> processedTypes,
-        ImmutableArray<StartupInfo>.Builder result,
-        System.Threading.CancellationToken ct)
-    {
-        foreach (var member in namespaceSymbol.GetMembers())
-        {
-            ct.ThrowIfCancellationRequested();
-
-            if (member is INamespaceSymbol childNamespace)
-            {
-                CollectStartupTypesFromAssembly(childNamespace, appStartupType, compilation, processedTypes, result, ct);
             }
-            else if (member is INamedTypeSymbol typeSymbol)
+            registrations.Append("        global::TUtility.AppStartupRunner.Register(static () => new ").Append(item.Name).Append("()");
+            if (item.Order is int order)
+                registrations.Append(", ").Append(order.ToString(CultureInfo.InvariantCulture));
+            registrations.AppendLine(");");
+        }
+
+        if (registrations.Length == 0) return;
+        output.AddSource("AppStartupModule.g.cs", $$"""
+            namespace TUtility.Generated;
+
+            /// <summary>供引用方激活本模块，启动类和创建方法由模块内部管理。</summary>
+            [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+            public static class {{GetModuleName(assemblyName)}}
             {
-                var fullyQualifiedName = typeSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                if (!processedTypes.Contains(fullyQualifiedName) &&
-                    typeSymbol.TypeKind == TypeKind.Class &&
-                    !typeSymbol.IsAbstract &&
-                    !typeSymbol.IsStatic &&
-                    InheritsFrom(typeSymbol, appStartupType))
+                /// <summary>将工厂交给共享运行器，同一类型只登记一次。</summary>
+                [global::System.Runtime.CompilerServices.ModuleInitializer]
+                internal static void Register()
                 {
-                    var order = GetOrderFromSymbol(typeSymbol, compilation);
-                    result.Add(new StartupInfo(fullyQualifiedName, order));
-                    processedTypes.Add(fullyQualifiedName);
-                }
-
-                foreach (var nested in typeSymbol.GetTypeMembers())
-                {
-                    CollectNestedTypesFromAssembly(nested, appStartupType, compilation, processedTypes, result, ct);
-                }
+            {{registrations}}    }
             }
-        }
-    }
-
-    /// <summary>
-    /// 递归收集嵌套类型中的启动类型。
-    /// </summary>
-    /// <param name="typeSymbol">类型符号。</param>
-    /// <param name="appStartupType">AppStartup 基类符号。</param>
-    /// <param name="compilation">编译对象。</param>
-    /// <param name="processedTypes">已处理的类型集合。</param>
-    /// <param name="result">结果集合。</param>
-    /// <param name="ct">取消令牌。</param>
-    private static void CollectNestedTypesFromAssembly(
-        INamedTypeSymbol typeSymbol,
-        INamedTypeSymbol appStartupType,
-        Compilation compilation,
-        HashSet<string> processedTypes,
-        ImmutableArray<StartupInfo>.Builder result,
-        System.Threading.CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-
-        var fullyQualifiedName = typeSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        if (!processedTypes.Contains(fullyQualifiedName) &&
-            typeSymbol.TypeKind == TypeKind.Class &&
-            !typeSymbol.IsAbstract &&
-            !typeSymbol.IsStatic &&
-            InheritsFrom(typeSymbol, appStartupType))
-        {
-            var order = GetOrderFromSymbol(typeSymbol, compilation);
-            result.Add(new StartupInfo(fullyQualifiedName, order));
-            processedTypes.Add(fullyQualifiedName);
-        }
-
-        foreach (var nested in typeSymbol.GetTypeMembers())
-        {
-            CollectNestedTypesFromAssembly(nested, appStartupType, compilation, processedTypes, result, ct);
-        }
-    }
-
-    /// <summary>
-    /// 检查类型是否继承自指定基类。
-    /// </summary>
-    /// <param name="symbol">要检查的类型符号。</param>
-    /// <param name="baseType">基类符号。</param>
-    /// <returns>如果继承自指定基类则返回 true，否则返回 false。</returns>
-    private static bool InheritsFrom(INamedTypeSymbol symbol, INamedTypeSymbol baseType)
-    {
-        var current = symbol.BaseType;
-        while (current != null)
-        {
-            if (SymbolEqualityComparer.Default.Equals(current, baseType))
-                return true;
-            current = current.BaseType;
-        }
-        return false;
-    }
-
-    /// <summary>
-    /// 从语法树解析 Order 属性值。
-    /// <para>
-    /// 支持以下形式的 Order 属性定义：
-    /// <list type="bullet">
-    ///   <item><description>表达式体属性：<c>public override int Order => 100;</c></description></item>
-    ///   <item><description>带初始化器的属性：<c>public override int Order { get; } = 100;</c></description></item>
-    ///   <item><description>get 访问器返回字面量：<c>public override int Order { get { return 100; } }</c></description></item>
-    /// </list>
-    /// </para>
-    /// </summary>
-    /// <param name="classDecl">类声明语法节点。</param>
-    /// <param name="semanticModel">语义模型。</param>
-    /// <param name="ct">取消令牌。</param>
-    /// <returns>Order 值，如果无法解析则返回 0。</returns>
-    private static int GetOrderFromSyntax(ClassDeclarationSyntax classDecl, SemanticModel semanticModel, System.Threading.CancellationToken ct)
-    {
-        foreach (var member in classDecl.Members)
-        {
-            if (member is PropertyDeclarationSyntax prop &&
-                prop.Identifier.ValueText == "Order")
-            {
-                if (prop.ExpressionBody is ArrowExpressionClauseSyntax arrow &&
-                    arrow.Expression is LiteralExpressionSyntax literal &&
-                    literal.IsKind(SyntaxKind.NumericLiteralExpression) &&
-                    literal.Token.Value is int val)
-                {
-                    return val;
-                }
-
-                if (prop.Initializer?.Value is LiteralExpressionSyntax initLiteral &&
-                    initLiteral.IsKind(SyntaxKind.NumericLiteralExpression) &&
-                    initLiteral.Token.Value is int initVal)
-                {
-                    return initVal;
-                }
-
-                if (prop.AccessorList != null)
-                {
-                    foreach (var accessor in prop.AccessorList.Accessors)
-                    {
-                        if (accessor.Keyword.IsKind(SyntaxKind.GetKeyword) &&
-                            accessor.Body?.Statements.Count == 1 &&
-                            accessor.Body.Statements[0] is ReturnStatementSyntax returnStmt &&
-                            returnStmt.Expression is LiteralExpressionSyntax returnLiteral &&
-                            returnLiteral.IsKind(SyntaxKind.NumericLiteralExpression) &&
-                            returnLiteral.Token.Value is int returnVal)
-                        {
-                            return returnVal;
-                        }
-                    }
-                }
-
-                var symbol = semanticModel.GetDeclaredSymbol(prop, ct);
-                if (symbol is not null)
-                {
-                    var expression = prop.ExpressionBody?.Expression ?? prop.Initializer?.Value;
-                    if (expression is not null)
-                    {
-                        var constantValue = semanticModel.GetConstantValue(expression);
-                        if (constantValue.HasValue && constantValue.Value is int constVal)
-                            return constVal;
-                    }
-                }
-            }
-        }
-
-        return 0;
-    }
-
-    /// <summary>
-    /// 从类型符号获取 Order 值。
-    /// <para>
-    /// 此方法用于分析引用程序集中的类型，通过读取 <c>AppStartupOrderAttribute</c> 特性获取 Order 值。
-    /// 由于引用程序集没有源代码，无法解析属性的表达式体，因此必须使用特性标注。
-    /// </para>
-    /// </summary>
-    /// <param name="typeSymbol">类型符号。</param>
-    /// <param name="compilation">编译对象。</param>
-    /// <returns>Order 值，如果没有标注特性则返回 0。</returns>
-    private static int GetOrderFromSymbol(INamedTypeSymbol typeSymbol, Compilation compilation)
-    {
-        var orderAttribute = typeSymbol.GetAttributes()
-            .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == AppStartupOrderAttributeFullName);
-
-        if (orderAttribute is not null && orderAttribute.ConstructorArguments.Length > 0)
-        {
-            if (orderAttribute.ConstructorArguments[0].Value is int attrOrder)
-                return attrOrder;
-        }
-
-        return 0;
-    }
-
-    /// <summary>
-    /// 生成 AppStartupRunner 源代码。
-    /// <para>
-    /// 生成的代码包含两个静态方法：
-    /// <list type="bullet">
-    ///   <item><description><c>ConfigureServices</c>：按 Order 顺序调用所有启动类型的 <c>ConfigureServices</c> 方法</description></item>
-    ///   <item><description><c>Configure</c>：按 Order 顺序调用所有启动类型的 <c>Configure</c> 方法</description></item>
-    /// </list>
-    /// </para>
-    /// </summary>
-    /// <param name="spc">源代码生产上下文。</param>
-    /// <param name="types">启动类型信息集合。</param>
-    private static void GenerateSource(SourceProductionContext spc, ImmutableArray<StartupInfo> types)
-    {
-        var sorted = types
-            .OrderByDescending(t => t.Order)
-            .ThenBy(t => t.FullyQualifiedName)
-            .ToList();
-
-        if (sorted.Count == 0)
-            return;
-
-        var sb = new StringBuilder();
-        sb.AppendLine("// <auto-generated/>");
-        sb.AppendLine("namespace TUtility;");
-        sb.AppendLine();
-        sb.AppendLine("/// <summary>");
-        sb.AppendLine("/// 应用启动运行器，由源生成器自动生成。");
-        sb.AppendLine("/// <para>");
-        sb.AppendLine("/// 提供统一的初始化入口，按 Order 值从大到小的顺序执行所有 <see cref=\"AppStartup\"/> 子类。");
-        sb.AppendLine("/// </para>");
-        sb.AppendLine("/// </summary>");
-        sb.AppendLine("public static class AppStartupRunner");
-        sb.AppendLine("{");
-
-        sb.AppendLine("    /// <summary>");
-        sb.AppendLine("    /// 初始化服务注册。");
-        sb.AppendLine("    /// <para>");
-        sb.AppendLine("    /// 按 Order 值从大到小的顺序调用所有 <see cref=\"AppStartup\"/> 子类的 <c>ConfigureServices</c> 方法。");
-        sb.AppendLine("    /// </para>");
-        sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    /// <param name=\"services\">服务集合，用于注册依赖注入服务。</param>");
-        sb.AppendLine("    public static void ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection services)");
-        sb.AppendLine("    {");
-        foreach (var info in sorted)
-        {
-            sb.AppendLine($"        new {info.FullyQualifiedName}().ConfigureServices(services);");
-        }
-        sb.AppendLine("    }");
-        sb.AppendLine();
-
-        sb.AppendLine("    /// <summary>");
-        sb.AppendLine("    /// 初始化应用配置。");
-        sb.AppendLine("    /// <para>");
-        sb.AppendLine("    /// 按 Order 值从大到小的顺序调用所有 <see cref=\"AppStartup\"/> 子类的 <c>Configure</c> 方法。");
-        sb.AppendLine("    /// </para>");
-        sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    /// <param name=\"serviceProvider\">服务提供器，用于获取已注册的服务。</param>");
-        sb.AppendLine("    public static void Configure(System.IServiceProvider serviceProvider)");
-        sb.AppendLine("    {");
-        foreach (var info in sorted)
-        {
-            sb.AppendLine($"        new {info.FullyQualifiedName}().Configure(serviceProvider);");
-        }
-        sb.AppendLine("    }");
-
-        sb.AppendLine("}");
-
-        spc.AddSource("AppStartupRunner.g.cs", sb.ToString());
-    }
-
-    /// <summary>
-    /// 启动类型信息。
-    /// </summary>
-    private sealed class StartupInfo
-    {
-        /// <summary>
-        /// 类型的完全限定名。
-        /// </summary>
-        public string FullyQualifiedName { get; }
-
-        /// <summary>
-        /// 执行顺序，值越大越先执行。
-        /// </summary>
-        public int Order { get; }
-
-        /// <summary>
-        /// 初始化启动类型信息。
-        /// </summary>
-        /// <param name="fullyQualifiedName">类型的完全限定名。</param>
-        /// <param name="order">执行顺序。</param>
-        public StartupInfo(string fullyQualifiedName, int order)
-        {
-            FullyQualifiedName = fullyQualifiedName;
-            Order = order;
-        }
+            """);
     }
 }

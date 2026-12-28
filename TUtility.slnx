@@ -7,6 +7,8 @@
   <Folder Name="/test/">
     <!-- 独立冷启动回归随正常测试发现，避免其他测试的取号初始化掩盖并发问题。 -->
     <Project Path="test/TUtility.IdInitialization.Test/TUtility.IdInitialization.Test.csproj" />
+    <Project Path="test/TUtility.Startup.Test/TUtility.Startup.Test.csproj" />
+    <Project Path="test/TUtility.Startup.TestModule/TUtility.Startup.TestModule.csproj" />
     <Project Path="test/TUtility.Test/TUtility.Test.csproj" />
   </Folder>
   <Folder Name="/analyzer/">

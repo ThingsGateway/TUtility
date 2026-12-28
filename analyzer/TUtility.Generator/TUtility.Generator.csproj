@@ -13,7 +13,7 @@
 		<IncludeBuildOutput>false</IncludeBuildOutput>
 		<!-- 避免 DLL 被打包到 lib/ -->
 		<Version>$(TUtilityAnalyzerVersion)</Version>
-		<PackageDescription>TUtility.Generator 是 TUtility 的源生成器组件，提供模块化启动系统的编译时代码生成功能，实现零反射的自动服务注册和初始化。</PackageDescription>
+		<PackageDescription>为当前模块的 AppStartup 生成自动登记代码，交由 TUtility.App 在宿主启动时统一注册服务并初始化。</PackageDescription>
 	</PropertyGroup>
 
 	<!-- 按目标框架收集实际编译程序集，避免外层构建提前展开未确定的输出路径。 -->

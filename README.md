@@ -29,7 +29,7 @@ TUtility 支持 .NET 10 / 11。基础工具集中在 `TUtility.Core` 中，TExce
 | 缓存、对象池、队列、异步锁、`TimerX`、CRC、JSON | [TUtility.Core](https://www.nuget.org/packages/TUtility.Core) | [集合与缓存](https://common.thingsgateway.cn/docs/utility/collections/) · [并发](https://common.thingsgateway.cn/docs/utility/threading/) · [调度](https://common.thingsgateway.cn/docs/utility/scheduling/) |
 | 在 Core 基础上使用 `OperResult<T>`、日志或 TouchSocket 的 `ByteBlock` | [TUtility](https://www.nuget.org/packages/TUtility) | [操作结果](https://common.thingsgateway.cn/docs/utility/results/) · [日志](https://common.thingsgateway.cn/docs/utility/logging/) |
 | 配置加载、依赖注入、托管服务与模块化启动 | [TUtility.App](https://www.nuget.org/packages/TUtility.App) | [应用宿主](https://common.thingsgateway.cn/docs/utility/hosting/) |
-| 在编译期为 `AppStartup` 模块生成 `AppStartupRunner` | [TUtility.Generator](https://www.nuget.org/packages/TUtility.Generator) | [宿主注册示例](https://common.thingsgateway.cn/docs/utility/hosting/) |
+| 自动激活引用的内置模块，由各模块登记自己的 `AppStartup` | [TUtility.Generator](https://www.nuget.org/packages/TUtility.Generator) | [宿主注册示例](https://common.thingsgateway.cn/docs/utility/hosting/) |
 | 在编译期检查代码质量和性能 | [TUtility.Analyzer](https://www.nuget.org/packages/TUtility.Analyzer) | [诊断规则](https://common.thingsgateway.cn/docs/utility/analyzers/) |
 
 ## 快速开始
@@ -72,7 +72,7 @@ Console.WriteLine(Convert.ToHexString(crc));
 dotnet add package TUtility
 ```
 
-如果需要按顺序启动多个 `AppStartup` 模块，在宿主项目中安装应用包及生成器。具体入口见[模块注册与配置](https://common.thingsgateway.cn/docs/utility/hosting/)。
+在可执行宿主和每个声明 `AppStartup` 子类的项目中安装应用包及生成器。新增内置模块时，只要添加项目或包引用，模块就会自动登记。宿主通过 `TUtility.App` 的 `AppStartupRunner` 统一注册服务并初始化。具体入口见[模块注册与配置](https://common.thingsgateway.cn/docs/utility/hosting/)。
 
 ```sh
 dotnet add package TUtility.App
