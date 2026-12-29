@@ -16,6 +16,8 @@
 
 
 	<ItemGroup>
+		<!-- .NET 11 已内置日志抽象，.NET 10 显式对齐宿主版本，避免脚本编译时引用 TouchSocket 间接引入的旧版本。 -->
+		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="$(NET11Version)" Condition="'$(TargetFramework)' == 'net10.0'" />
 		<PackageReference Include="TouchSocket.Core" Version="$(TouchSocketVersion)" />
 		<ProjectReference Include="..\TUtility.Core\TUtility.Core.csproj" />
 	</ItemGroup>
