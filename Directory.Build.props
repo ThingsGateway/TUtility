@@ -28,8 +28,8 @@
 
 		</NoWarn>
 		<TouchSocketVersion>5.0.0-beta.555</TouchSocketVersion>
-		<TUtilityVersion>2.2.2</TUtilityVersion>
-		<TUtilityAnalyzerVersion>2.2.2</TUtilityAnalyzerVersion>
+		<TUtilityVersion>2.2.3</TUtilityVersion>
+		<TUtilityAnalyzerVersion>2.2.3</TUtilityAnalyzerVersion>
 		<LangVersion>preview</LangVersion>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
