@@ -11,8 +11,7 @@ namespace TUtility.Log;
 public class ConsoleLog : Logger
 {
     private readonly UltraMpscQueue<(LogLevel level, string msg)> _Logs = new();
-    private volatile Int32 _logCount;
-    private Int32 _writing;
+
     /// <summary>默认实例</summary>
     public static readonly ConsoleLog Default = new();
 
@@ -47,42 +46,29 @@ public class ConsoleLog : Logger
         await base.SafetyDisposeAsync(disposing).ConfigureAwait(false);
     }
     /// <summary>
-    /// 执行写入操作。
+    /// 非重入定时器是唯一消费者，按本轮队列长度输出，持续追加的日志留给下轮。
     /// </summary>
     /// <param name="state">状态对象。</param>
     protected virtual void DoWrite(object? state)
     {
-        try
+        var remaining = _Logs.Count;
+        while (remaining-- > 0 && _Logs.TryDequeue(out var e))
         {
-            if (_Logs.IsEmpty) return;
+            var oldColor = Console.ForegroundColor;
 
-            if (Interlocked.CompareExchange(ref _writing, 1, 0) != 0) return;
-
-            // 依次把队列日志写入文件
-            while (_Logs.TryDequeue(out var e))
+            Console.ForegroundColor = e.level switch
             {
-                Interlocked.Decrement(ref _logCount);
+                LogLevel.Information => ConsoleColor.Green,
+                LogLevel.Warning => ConsoleColor.Yellow,
+                LogLevel.Error => ConsoleColor.Red,
+                _ => oldColor
+            };
 
-                var oldColor = Console.ForegroundColor;
+            Console.WriteLine();
+            Console.WriteLine(e.msg);
+            Console.WriteLine();
 
-                Console.ForegroundColor = e.level switch
-                {
-                    LogLevel.Information => ConsoleColor.Green,
-                    LogLevel.Warning => ConsoleColor.Yellow,
-                    LogLevel.Error => ConsoleColor.Red,
-                    _ => oldColor
-                };
-
-                Console.WriteLine();
-                Console.WriteLine(e.msg);
-                Console.WriteLine();
-
-                Console.ForegroundColor = oldColor;
-            }
-        }
-        finally
-        {
-            _writing = 0;
+            Console.ForegroundColor = oldColor;
         }
     }
 
@@ -92,11 +78,7 @@ public class ConsoleLog : Logger
     /// </summary>
     /// <param name="level">level。</param>
     /// <param name="data">日志数据。</param>
-    protected void Enqueue(LogLevel level, string data)
-    {
-        _Logs.Enqueue((level, data));
-        Interlocked.Increment(ref _logCount);
-    }
+    protected void Enqueue(LogLevel level, string data) => _Logs.Enqueue((level, data));
 
     /// <inheritdoc/>
     public override void Log(LogLevel logLevel, object source, string message, Exception exception)
@@ -109,16 +91,9 @@ public class ConsoleLog : Logger
     }
 
     /// <summary>
-    /// 检查是否可以写日志。
+    /// 使用队列自身的计数判断是否接纳新日志。
     /// </summary>
-    /// <returns>如果可以写日志，则为 true；否则为 false。</returns>
-    protected override bool Check()
-    {
-        if (_Timer.Disposed) return false;
-
-        if (_logCount > 1024 * 16) return false;
-        return true;
-    }
+    protected override bool Check() => !_Timer.Disposed && _Logs.Count <= 1024 * 16;
 
     /// <summary>
     /// 写入日志。

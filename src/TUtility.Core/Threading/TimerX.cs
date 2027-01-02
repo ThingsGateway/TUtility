@@ -423,14 +423,7 @@ public class TimerX : IDisposable, IThreadPoolWorkItem
     /// <param name="disposing"></param>
     protected virtual void Dispose(Boolean disposing)
     {
-        if (disposing)
-        {
-            // 释放托管资源
-        }
-
-        // 释放非托管资源
         Scheduler?.Remove(this);
-
     }
 
     #endregion

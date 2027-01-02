@@ -25,6 +25,7 @@ public class LinkedCancellationTokenSourceCache : IDisposable
         CancellationTokenSource? retired;
         lock (lockThis)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             token = GetEntry(token1, token2, token3, out retired).Source.Token;
         }
         retired?.Dispose();
@@ -62,7 +63,6 @@ public class LinkedCancellationTokenSourceCache : IDisposable
     private LinkedCancellationTokenEntry GetEntry(CancellationToken token1, CancellationToken token2, CancellationToken token3, out CancellationTokenSource? retired)
     {
         retired = null;
-        ObjectDisposedException.ThrowIf(_disposed, this);
         if (_cached is { } current && !current.Source.IsCancellationRequested &&
             current.Token1 == token1 && current.Token2 == token2 && current.Token3 == token3)
             return current;

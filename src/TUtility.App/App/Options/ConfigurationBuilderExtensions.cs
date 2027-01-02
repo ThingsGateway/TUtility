@@ -72,18 +72,15 @@ public static class ConfigurationBuilderExtensions
                 .Select(child => Path.GetFullPath(child.Value!, context.HostingEnvironment.ContentRootPath)).OrderBy(dir => Path.GetFileName(dir).Length)
                 .ToArray();
 
-            if (dirs != null)
-            {
-                var jsonBuilder = new ConfigurationBuilder().AddJsonDirectories(App.HostingEnvironment.EnvironmentName, dirs);
-                var insertionIndex = configBuilder.Sources.ToList().FindIndex(source => source is EnvironmentVariablesConfigurationSource);
-                if (insertionIndex < 0)
-                {
-                    insertionIndex = configBuilder.Sources.Count;
-                    configBuilder.AddEnvironmentVariables();
-                }
-                foreach (var source in jsonBuilder.Sources)
-                    configBuilder.Sources.Insert(insertionIndex++, source);
-            }
+            var jsonBuilder = new ConfigurationBuilder().AddJsonDirectories(context.HostingEnvironment.EnvironmentName, dirs);
+            var sources = configBuilder.Sources;
+            var insertionIndex = 0;
+            while (insertionIndex < sources.Count && sources[insertionIndex] is not EnvironmentVariablesConfigurationSource)
+                insertionIndex++;
+            if (insertionIndex == sources.Count)
+                configBuilder.AddEnvironmentVariables();
+            foreach (var source in jsonBuilder.Sources)
+                sources.Insert(insertionIndex++, source);
         });
         return builder;
     }

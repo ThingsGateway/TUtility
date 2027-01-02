@@ -22,8 +22,7 @@ public class AsyncAutoResetEvent
     private readonly Queue<WaiterCompletionSource> signalAwaiters = new Queue<WaiterCompletionSource>();
 
     /// <summary>
-    /// Whether to complete the task synchronously in the <see cref="Set"/> method,
-    /// as opposed to asynchronously.
+    /// 是否允许等待者的续体在调用 <see cref="Set()"/> 的线程上直接执行。
     /// </summary>
     private readonly bool allowInliningAwaiters;
 
@@ -57,9 +56,8 @@ public class AsyncAutoResetEvent
     /// 初始化<see cref="AsyncAutoResetEvent"/>类的新实例。
     /// </summary>
     /// <param name="allowInliningAwaiters">
-    /// 指示是否在<see cref="Set"/>方法中同步完成任务，而不是异步完成。
-    /// <see langword="false"/>能更好地模拟<see cref="AutoResetEvent"/>类的行为，
-    /// 但<see langword="true"/>可能会带来略好的性能。
+    /// 设为 <see langword="true"/> 时，<see cref="Set()"/> 和 <see cref="SetAll()"/> 可以直接执行等待者的续体。
+    /// 默认异步调度续体，避免等待者阻塞发信号的线程。
     /// </param>
     public AsyncAutoResetEvent(bool allowInliningAwaiters)
     {
@@ -170,26 +168,22 @@ public class AsyncAutoResetEvent
     /// 如果没有等待者且事件未处于信号状态，则设置信号状态，使下一个调用<see cref="WaitOneAsync()"/>的等待者可以立即继续。
     /// 每次调用此方法只会唤醒一个等待者，符合自动重置事件的语义。
     /// </remarks>
-    public void Set()
+    public void Set() => Set(retainSignal: true);
+
+    /// <summary>通知一个等待者，由调用方决定无人等待时是否保留本次信号。</summary>
+    internal void Set(bool retainSignal)
     {
-        WaiterCompletionSource? toRelease = null;
+        WaiterCompletionSource? toRelease;
         lock (this.signalAwaiters)
         {
-            if (this.signalAwaiters.Count > 0)
+            if (!this.signalAwaiters.TryDequeue(out toRelease))
             {
-                toRelease = this.signalAwaiters.Dequeue();
-            }
-            else if (!this.signaled)
-            {
-                this.signaled = true;
+                if (retainSignal) this.signaled = true;
+                return;
             }
         }
 
-        if (toRelease is not null)
-        {
-            toRelease.Registration.Dispose();
-            toRelease.TrySetResult(default);
-        }
+        toRelease.Signal();
     }
 
     /// <summary>
@@ -201,14 +195,16 @@ public class AsyncAutoResetEvent
     /// </remarks>
     public void SetAll()
     {
+        WaiterCompletionSource[] waiters;
         lock (this.signalAwaiters)
         {
-            var count = this.signalAwaiters.Count;
-            for (var i = 0; i < count; i++)
-            {
-                this.Set();
-            }
+            waiters = this.signalAwaiters.ToArray();
+            this.signalAwaiters.Clear();
         }
+
+        // 注销可能等待正在竞争队列锁的取消回调，本批等待者必须在锁外完成。
+        foreach (var waiter in waiters)
+            waiter.Signal();
     }
 
     /// <summary>
@@ -259,10 +255,15 @@ public class AsyncAutoResetEvent
         /// </summary>
         internal CancellationToken CancellationToken { get; private set; }
 
-        /// <summary>
-        /// Gets the registration to dispose of when the waiter receives their event.
-        /// </summary>
-        internal CancellationTokenRegistration Registration { get; private set; }
+        /// <summary>等待者出队后解除取消注册，将本次信号交给它。</summary>
+        internal void Signal()
+        {
+            this.Registration.Dispose();
+            this.TrySetResult(default);
+        }
+
+        /// <summary>取消回调只在等待者仍留在队列时有效。</summary>
+        private CancellationTokenRegistration Registration { get; }
     }
 }
 

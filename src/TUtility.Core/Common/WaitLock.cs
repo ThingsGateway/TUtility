@@ -8,7 +8,7 @@ namespace TUtility;
 public sealed class WaitLock : IDisposable
 {
     private readonly SemaphoreSlim _waiterLock;
-    private readonly string _name;
+
     /// <summary>
     /// 构造方法
     /// </summary>
@@ -17,12 +17,7 @@ public sealed class WaitLock : IDisposable
     /// <param name="initialZeroState">初始无信号量</param>
     public WaitLock(string name = nameof(WaitLock), int maxCount = 1, bool initialZeroState = false)
     {
-        _name = name;
-        if (initialZeroState)
-            _waiterLock = new SemaphoreSlim(0, maxCount);
-        else
-            _waiterLock = new SemaphoreSlim(maxCount, maxCount);
-
+        _waiterLock = new SemaphoreSlim(initialZeroState ? 0 : maxCount, maxCount);
         MaxCount = maxCount;
     }
 
@@ -30,12 +25,6 @@ public sealed class WaitLock : IDisposable
     /// 最大并发数
     /// </summary>
     public int MaxCount { get; }
-
-    /// <inheritdoc/>
-    ~WaitLock()
-    {
-        Dispose();
-    }
 
     /// <summary>是否已等待</summary>
     public bool Waited => _waiterLock.CurrentCount == 0;
@@ -46,21 +35,17 @@ public sealed class WaitLock : IDisposable
     public bool Waiting => _waiterLock.CurrentCount < MaxCount;
 
     /// <summary>
-    /// 离开锁
+    /// 归还许可或发出信号，计数已满时重复释放不报错。
     /// </summary>
     public void Release()
     {
         if (DisposedValue) return;
-        //if (Waiting)
+        try
         {
-            try
-            {
-                _waiterLock.Release();
-            }
-            catch (SemaphoreFullException)
-            {
-                //XTrace.WriteException(new Exception($"WaitLock {_name} 释放失败，当前信号量无需释放"));
-            }
+            _waiterLock.Release();
+        }
+        catch (SemaphoreFullException)
+        {
         }
     }
 
@@ -103,7 +88,6 @@ public sealed class WaitLock : IDisposable
     public void Dispose()
     {
         DisposedValue = true;
-        _waiterLock?.Dispose();
-        GC.SuppressFinalize(this);
+        _waiterLock.Dispose();
     }
 }

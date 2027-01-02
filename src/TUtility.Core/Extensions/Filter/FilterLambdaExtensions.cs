@@ -1,5 +1,4 @@
 ﻿using System.Linq.Expressions;
-using System.Reflection;
 using System.Text.Json;
 
 using TUtility.Json.Extension;
@@ -13,21 +12,6 @@ namespace TUtility.Extension;
 /// </summary>
 public static partial class LambdaExtensions
 {
-    /// <summary>
-    /// <para lang="zh">Expression 统一 node 变量</para>
-    /// <para lang="en">Expression unified node variable</para>
-    /// </summary>
-    /// <param name="parameter"></param>
-    private class ComboExpressionVisitor(ParameterExpression parameter) : ExpressionVisitor
-    {
-        /// <summary>
-        /// <inheritdoc/>
-        /// <para lang="en"><inheritdoc/></para>
-        /// </summary>
-        /// <param name="p"></param>
-        /// <returns></returns>
-        protected override Expression VisitParameter(ParameterExpression p) => parameter;
-    }
     /// <summary>
     /// <para lang="zh">指定 ConditionalModel 获取委托</para>
     /// <para lang="en">Specify ConditionalModel to get delegate</para>
@@ -66,202 +50,91 @@ public static partial class LambdaExtensions
     public static Expression<Func<TItem, bool>> GetFilterLambda<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TItem>(this ConditionalModel filter, StringComparison? comparison = null)
     {
         if (filter == null) return null;
-        var express = new List<Expression<Func<TItem, bool>>>();
-        if (filter.ConditionalModels.Count > 0)
-        {
-            express.AddRange(filter.ConditionalModels.Select(f => f.ConditionalModels.Count > 0
-                ? f.ConditionalModels.GetFilterLambda<TItem>(f.WhereType, comparison)
-                : f.GetInnerFilterLambda<TItem>(comparison)));
-        }
-        else
-        {
-            express.Add(filter.GetInnerFilterLambda<TItem>(comparison));
-        }
-        return express.ExpressionAndLambda(filter.WhereType);
+        var parameter = Expression.Parameter(typeof(TItem));
+        var body = filter.BuildFilterBody(parameter, comparison);
+        return Expression.Lambda<Func<TItem, bool>>(body, parameter);
     }
 
-    /// <summary>
-    /// <para lang="zh">指定 IFilter 集合获取 Lambda 表达式</para>
-    /// <para lang="en">Specify IFilter collection to get Lambda expression</para>
-    /// </summary>
-    /// <typeparam name="TItem"></typeparam>
-    /// <param name="filters"></param>
-    /// <param name="logic"></param>
-    /// <param name="comparison"><para lang="zh"><see cref="StringComparison"/> 实例</para><para lang="en"><see cref="StringComparison"/> instance</para></param>
-    private static Expression<Func<TItem, bool>> GetFilterLambda<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TItem>(this IEnumerable<ConditionalModel> filters, WhereType logic, StringComparison? comparison = null)
-    {
-        var express = filters.Select(filter => filter.ConditionalModels.Count > 0
-                ? filter.ConditionalModels.GetFilterLambda<TItem>(filter.WhereType, comparison)
-                : filter.GetInnerFilterLambda<TItem>(comparison))
-            .ToList();
-        return express.ExpressionAndLambda(logic);
-    }
-
-    /// <summary>
-    /// <para lang="zh">表达式取 and 逻辑操作方法</para>
-    /// <para lang="en">Expression get and logic operation method</para>
-    /// </summary>
-    /// <typeparam name="TItem"></typeparam>
-    /// <param name="expressions"></param>
-    /// <param name="logic"></param>
-    private static Expression<Func<TItem, bool>> ExpressionAndLambda<TItem>(this IEnumerable<Expression<Func<TItem, bool>>> expressions, WhereType logic)
-    {
-        Expression<Func<TItem, bool>>? ret = null;
-        var exp_p = Expression.Parameter(typeof(TItem));
-        var visitor = new ComboExpressionVisitor(exp_p);
-
-        foreach (var exp in expressions)
-        {
-            if (ret == null)
-            {
-                ret = exp;
-                continue;
-            }
-
-            var left = visitor.Visit(ret.Body);
-            var right = visitor.Visit(exp.Body);
-            ret = logic == WhereType.And
-                ? Expression.Lambda<Func<TItem, bool>>(Expression.AndAlso(left, right), exp_p)
-                : Expression.Lambda<Func<TItem, bool>>(Expression.OrElse(left, right), exp_p);
-        }
-        return ret ?? (r => true);
-    }
-
+    /// <summary>整棵条件树共用一个参数，按原顺序短路求值，合并时不再遍历已构建的左侧表达式。</summary>
     [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "<Pending>")]
-    private static Expression<Func<TItem, bool>> GetInnerFilterLambda<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TItem>(this ConditionalModel filter, StringComparison? comparison = null)
+    private static Expression BuildFilterBody(this ConditionalModel filter, ParameterExpression parameter, StringComparison? comparison)
     {
-        Expression<Func<TItem, bool>> ret = t => true;
-        var type = typeof(TItem);
-        if (!string.IsNullOrEmpty(filter.FieldName) && (filter.FieldValue != null || filter.ConditionalType is ConditionalType.IsNullOrEmpty or ConditionalType.EqualNull or ConditionalType.IsNot))
+        var children = filter.ConditionalModels;
+        if (children.Count > 0)
         {
-            ret = filter.FieldName.Contains('.') ? GetComplexFilterExpression() : GetSimpleFilterExpression();
-        }
-        return ret;
-
-        Expression<Func<TItem, bool>> GetSimpleFilterExpression()
-        {
-            var prop = typeof(TItem).GetPropertyByName(filter.FieldName) ?? throw new InvalidOperationException($"the model {type.Name} not found the property {filter.FieldName}");
-            var parameter = Expression.Parameter(type);
-            var fieldExpression = Expression.Property(parameter, prop);
-            ret = filter.GetFilterExpression<TItem>(prop, fieldExpression, parameter, comparison);
-            return ret;
-        }
-
-        Expression<Func<TItem, bool>> GetComplexFilterExpression()
-        {
-            Expression<Func<TItem, bool>> ret = t => true;
-            var propertyNames = filter.FieldName.Split('.');
-            PropertyInfo? prop = null;
-            Expression? fieldExpression = null;
-            var parameter = Expression.Parameter(type);
-            foreach (var name in propertyNames)
+            var body = children[0].BuildFilterBody(parameter, comparison);
+            for (var i = 1; i < children.Count; i++)
             {
-                if (prop == null)
-                {
-                    prop = typeof(TItem).GetPropertyByName(name) ?? throw new InvalidOperationException($"the model {type.Name} not found the property {name}");
-                    fieldExpression = Expression.Property(parameter, prop);
-                }
-                else
-                {
-                    prop = prop.PropertyType.GetPropertyByName(name) ?? throw new InvalidOperationException($"the model {prop.PropertyType.Name} not found the property {name}");
-                    fieldExpression = Expression.Property(fieldExpression, prop);
-                }
+                var next = children[i].BuildFilterBody(parameter, comparison);
+                body = filter.WhereType == WhereType.And ? Expression.AndAlso(body, next) : Expression.OrElse(body, next);
             }
-
-            if (fieldExpression != null)
-            {
-                ret = filter.GetFilterExpression<TItem>(prop, fieldExpression, parameter, comparison);
-            }
-            return ret;
+            return body;
         }
+
+        var fieldName = filter.FieldName;
+        if (string.IsNullOrEmpty(fieldName) || filter.FieldValue == null &&
+            filter.ConditionalType is not (ConditionalType.IsNullOrEmpty or ConditionalType.EqualNull or ConditionalType.IsNot))
+            return Expression.Constant(true);
+
+        Expression fieldExpression = parameter;
+        foreach (var segment in fieldName.AsSpan().Split('.'))
+        {
+            var name = fieldName[segment];
+            var type = fieldExpression.Type;
+            var property = type.GetPropertyByName(name) ?? throw new InvalidOperationException($"the model {type.Name} not found the property {name}");
+            fieldExpression = Expression.Property(fieldExpression, property);
+        }
+        return filter.GetFilterExpression(fieldExpression, comparison);
     }
 
+    /// <summary>按属性类型转换筛选值，可空属性仅在比较实际值前检查是否有值。</summary>
     [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling.", Justification = "<Pending>")]
-    private static Expression<Func<TItem, bool>> GetFilterExpression<TItem>(this ConditionalModel filter, PropertyInfo? prop, Expression fieldExpression, ParameterExpression parameter, StringComparison? comparison = null)
+    private static Expression GetFilterExpression(this ConditionalModel filter, Expression fieldExpression, StringComparison? comparison)
     {
-        var isNullable = false;
-        var eq = fieldExpression;
+        var underlyingType = Nullable.GetUnderlyingType(fieldExpression.Type);
+        var actualType = underlyingType ?? fieldExpression.Type;
         var fieldValue = filter.FieldValue;
 
-        if (prop != null)
+        if (fieldValue is string or JsonElement &&
+            filter.ConditionalType is not (ConditionalType.Custom or ConditionalType.IsNullOrEmpty or ConditionalType.EqualNull or ConditionalType.IsNot))
         {
-            // <para lang="zh">可为空类型转化为具体类型</para>
-            // <para lang="en">Nullable type converted to specific type</para>
-            if (prop.PropertyType.IsGenericType && prop.PropertyType.GetGenericTypeDefinition() == typeof(Nullable<>))
+            var json = fieldValue is JsonElement je ? je.GetRawText() : fieldValue.ObjectToString();
+            switch (filter.ConditionalType)
             {
-                isNullable = true;
-                eq = Expression.Convert(fieldExpression, prop.PropertyType.GenericTypeArguments[0]);
-            }
-            // <para lang="zh">处理类型不一致的情况</para>
-            // <para lang="en">Handle inconsistent types</para>
-            if (fieldValue != null && (fieldValue is string || fieldValue is JsonElement) && filter.ConditionalType is not (ConditionalType.Custom or ConditionalType.IsNullOrEmpty or ConditionalType.EqualNull or ConditionalType.IsNot))
-            {
-                var json = fieldValue is JsonElement je ? je.GetRawText() : fieldValue.ObjectToString();
-                var actualType = isNullable ? prop.PropertyType.GenericTypeArguments[0] : prop.PropertyType;
-                switch (filter.ConditionalType)
-                {
-                    case ConditionalType.In:
-                    case ConditionalType.NotIn:
-                    case ConditionalType.Range:
-                    case ConditionalType.RangeDate:
-                        fieldValue = json.FromSystemTextJsonString(typeof(List<>).MakeGenericType(actualType));
-                        break;
-                    case ConditionalType.InLike:
-                        fieldValue = json.FromSystemTextJsonString<List<string>>()!;
-                        break;
-                    default:
-                        if (prop.PropertyType != fieldValue.GetType())
-                        {
-                            fieldValue = json.FromSystemTextJsonString(actualType);
-                        }
-                        break;
-                }
-            }
-            else if (fieldValue != null)
-            {
-                var actualType = isNullable ? prop.PropertyType.GenericTypeArguments[0] : prop.PropertyType;
-
-                if (fieldValue is System.Collections.IEnumerable enumerable &&
-                    filter.ConditionalType is ConditionalType.In or ConditionalType.NotIn or ConditionalType.Range or ConditionalType.RangeDate)
-                {
-                    var listType = typeof(List<>).MakeGenericType(actualType);
-
-                    if (fieldValue.GetType() != listType)
-                    {
-                        var list = (System.Collections.IList)Activator.CreateInstance(listType)!;
-
-                        foreach (var item in enumerable)
-                        {
-                            if (item == null)
-                            {
-                                list.Add(null);
-                            }
-                            else if (actualType.IsInstanceOfType(item))
-                            {
-                                list.Add(item);
-                            }
-                            else
-                            {
-                                list.Add(Convert.ChangeType(item, actualType));
-                            }
-                        }
-
-                        fieldValue = list;
-                    }
-                }
+                case ConditionalType.In:
+                case ConditionalType.NotIn:
+                case ConditionalType.Range:
+                case ConditionalType.RangeDate:
+                    fieldValue = json.FromSystemTextJsonString(typeof(List<>).MakeGenericType(actualType));
+                    break;
+                case ConditionalType.InLike:
+                    fieldValue = json.FromSystemTextJsonString<List<string>>()!;
+                    break;
+                default:
+                    if (fieldExpression.Type != fieldValue.GetType())
+                        fieldValue = json.FromSystemTextJsonString(actualType);
+                    break;
             }
         }
-        if (filter.ConditionalType is ConditionalType.IsNullOrEmpty or ConditionalType.EqualNull or ConditionalType.IsNot)
+        else if (fieldValue is System.Collections.IEnumerable enumerable &&
+            filter.ConditionalType is ConditionalType.In or ConditionalType.NotIn or ConditionalType.Range or ConditionalType.RangeDate)
         {
-            eq = filter.GetExpression(fieldExpression, fieldValue, comparison);
+            var listType = typeof(List<>).MakeGenericType(actualType);
+            if (fieldValue.GetType() != listType)
+            {
+                var list = (System.Collections.IList)Activator.CreateInstance(listType)!;
+                foreach (var item in enumerable)
+                    list.Add(item == null || actualType.IsInstanceOfType(item) ? item : Convert.ChangeType(item, actualType));
+                fieldValue = list;
+            }
         }
-        else
+
+        if (underlyingType != null && filter.ConditionalType is not (ConditionalType.IsNullOrEmpty or ConditionalType.EqualNull or ConditionalType.IsNot))
         {
-            eq = isNullable
-                ? Expression.AndAlso(Expression.NotEqual(fieldExpression, Expression.Constant(null)), filter.GetExpression(eq, fieldValue, comparison))
-                : filter.GetExpression(eq, fieldValue, comparison);
+            var value = Expression.Convert(fieldExpression, underlyingType);
+            return Expression.AndAlso(Expression.NotEqual(fieldExpression, Expression.Constant(null)), filter.GetExpression(value, fieldValue, comparison));
         }
-        return Expression.Lambda<Func<TItem, bool>>(eq, parameter);
+        return filter.GetExpression(fieldExpression, fieldValue, comparison);
     }
 
     private static Expression GetExpression(this ConditionalModel filter, Expression left, object? fieldValue, StringComparison? comparison = null)

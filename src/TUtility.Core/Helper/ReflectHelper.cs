@@ -723,8 +723,7 @@ public static class ReflectHelper
             value = null;
         }
 
-        Type? vtype = value?.GetType();
-        if (vtype == conversionType)
+        if (value?.GetType() == conversionType)
         {
             return value;
         }
@@ -778,11 +777,6 @@ public static class ReflectHelper
                 str1 = str1.TrimStart('$', '￥');
             }
 
-            //if (conversionType == typeof(Type))
-            //{
-            //    return Type.GetType(str);
-            //}
-
             if (code >= TypeCode.Int16 && code <= TypeCode.UInt64 && str1.Length <= 10)
             {
                 return Convert.ChangeType(value.ToLong(), conversionType);
@@ -817,49 +811,7 @@ public static class ReflectHelper
             }
 
             if (value is string str)
-            {
-                if (conversionType == typeof(Guid))
-                {
-                    return Guid.TryParse(str, out var g) ? g : Guid.Empty;
-                }
-                if (conversionType == typeof(TimeSpan))
-                {
-                    return TimeSpan.TryParse(str, out var ts) ? ts : default;
-                }
-                if (conversionType == typeof(Version))
-                {
-                    return Version.TryParse(str, out var ver) ? ver : null;
-                }
-
-#if NET6_0_OR_GREATER
-                if (conversionType == typeof(IntPtr)) return IntPtr.Parse(str);
-                if (conversionType == typeof(UIntPtr)) return UIntPtr.Parse(str);
-                if (conversionType == typeof(Half)) return Half.Parse(str);
-                if (conversionType == typeof(DateOnly)) return DateOnly.Parse(str);
-                if (conversionType == typeof(TimeOnly)) return TimeOnly.Parse(str);
-#endif
-
-#if NET8_0_OR_GREATER
-                // 支持IParsable<TSelf>接口
-                if (conversionType.GetInterfaces().Any(e => e.IsGenericType && e.GetGenericTypeDefinition() == typeof(IParsable<>)))
-                {
-                    // 获取 TryParse 静态方法
-                    var tryParse = conversionType.GetMethod("TryParse", [typeof(String), typeof(IFormatProvider), conversionType.MakeByRefType()]);
-                    if (tryParse != null)
-                    {
-                        var parameters = new Object?[] { str, null, null };
-                        var success = (Boolean)tryParse.Invoke(null, parameters)!;
-                        if (success) return parameters[2];
-                        //return null;
-                    }
-                    else
-                    {
-                        var mi = conversionType.GetMethod("Parse", [typeof(String), typeof(IFormatProvider)]);
-                        if (mi != null) return mi.Invoke(null, [value, null]);
-                    }
-                }
-#endif
-            }
+                return ConvertString(str, conversionType);
 
             if (value is IConvertible)
             {
@@ -873,6 +825,41 @@ public static class ReflectHelper
         }
 
         return value;
+    }
+
+    /// <summary>解析专用文本格式。自定义类型优先使用 TryParse，仅在没有该重载时调用 Parse。</summary>
+    /// <remarks>自定义解析未成功时沿用字符串的标准转换及其异常行为。</remarks>
+    private static object? ConvertString(string str, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] Type conversionType)
+    {
+        if (conversionType == typeof(Guid)) return Guid.TryParse(str, out var g) ? g : Guid.Empty;
+        if (conversionType == typeof(TimeSpan)) return TimeSpan.TryParse(str, out var ts) ? ts : default;
+        if (conversionType == typeof(Version)) return Version.TryParse(str, out var ver) ? ver : null;
+
+#if NET6_0_OR_GREATER
+        if (conversionType == typeof(IntPtr)) return IntPtr.Parse(str);
+        if (conversionType == typeof(UIntPtr)) return UIntPtr.Parse(str);
+        if (conversionType == typeof(Half)) return Half.Parse(str);
+        if (conversionType == typeof(DateOnly)) return DateOnly.Parse(str);
+        if (conversionType == typeof(TimeOnly)) return TimeOnly.Parse(str);
+#endif
+
+#if NET8_0_OR_GREATER
+        if (conversionType.GetInterfaces().Any(static e => e.IsGenericType && e.GetGenericTypeDefinition() == typeof(IParsable<>)))
+        {
+            var tryParse = conversionType.GetMethod("TryParse", [typeof(String), typeof(IFormatProvider), conversionType.MakeByRefType()]);
+            if (tryParse != null)
+            {
+                var parameters = new Object?[] { str, null, null };
+                if ((Boolean)tryParse.Invoke(null, parameters)!) return parameters[2];
+            }
+            else
+            {
+                var parse = conversionType.GetMethod("Parse", [typeof(String), typeof(IFormatProvider)]);
+                if (parse != null) return parse.Invoke(null, [str, null]);
+            }
+        }
+#endif
+        return Convert.ChangeType(str, conversionType);
     }
 
 

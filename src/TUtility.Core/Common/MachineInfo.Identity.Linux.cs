@@ -66,26 +66,21 @@ public partial class MachineInfo
         // 从release文件读取产品
         var prd = GetProductByRelease();
         if (!string.IsNullOrEmpty(prd)) Product = prd;
-
-        if (string.IsNullOrEmpty(prd) && TryRead("/sys/class/dmi/id/product_name", out var product_name))
+        else if (TryRead("/sys/class/dmi/id/product_name", out var product_name))
         {
             Product = product_name;
 
             // 增加制造商。如 Tencent Cloud，它的产品名只有 CVM。阿里云产品名 Alibaba Cloud ECS
-            if (TryRead("/sys/class/dmi/id/sys_vendor", out var vendor) && !string.IsNullOrEmpty(vendor))
+            if (TryRead("/sys/class/dmi/id/sys_vendor", out var vendor))
             {
                 Vendor = vendor;
 
-                if (!string.IsNullOrEmpty(product_name) && !product_name.Contains(vendor))
+                if (product_name == "KVM" && vendor == "Red Hat" &&
+                    TryRead("/sys/class/dmi/id/product_version", out var ver))
                 {
-                    // 红帽KVM太流行，细化处理
-                    if (product_name == "KVM" && vendor == "Red Hat" &&
-                        TryRead("/sys/class/dmi/id/product_version", out var ver) && !string.IsNullOrEmpty(ver))
-                    {
-                        var p = ver.IndexOf('(');
-                        if (p > 0) ver = ver[..p].Trim();
-                        Product = ver;
-                    }
+                    var p = ver.IndexOf('(');
+                    if (p > 0) ver = ver[..p].Trim();
+                    Product = ver;
                 }
             }
         }
@@ -95,7 +90,7 @@ public partial class MachineInfo
 
         // 在DMI信息内，没有太好的BoardID取值
         file = "/sys/class/dmi/id/product_sku";
-        if (TryRead(file, out value) && !string.IsNullOrEmpty(value))
+        if (TryRead(file, out value))
         {
             Board = value;
         }

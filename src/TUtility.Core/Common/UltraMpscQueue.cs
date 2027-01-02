@@ -197,12 +197,6 @@ public sealed class UltraMpscQueue<T>
         return TryDequeue(out item);
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static void Prefetch<TRef>(ref TRef location)
-    {
-        _ = location;
-    }
-
     /// <summary>
     /// 批量出队到 Span。
     /// </summary>
@@ -235,8 +229,6 @@ public sealed class UltraMpscQueue<T>
 
             int available = Math.Min(write - read, head.Capacity - read);
             int toCopy = Math.Min(available, dst.Length - count);
-
-            Prefetch(ref head.Buffer[read]);
 
             int actualCopy = 0;
             for (int i = 0; i < toCopy; i++)
@@ -293,8 +285,6 @@ public sealed class UltraMpscQueue<T>
 
             int available = Math.Min(write - read, head.Capacity - read);
             int toCopy = Math.Min(available, dst.Length - count);
-
-            Prefetch(ref head.Buffer[read]);
 
             int actualCopy = 0;
             for (int i = 0; i < toCopy; i++)

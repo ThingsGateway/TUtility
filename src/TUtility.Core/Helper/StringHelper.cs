@@ -25,21 +25,7 @@ public static partial class StringHelper
 
         if (element.ValueKind != JsonValueKind.Object) return dic;
         foreach (var item in element.EnumerateObject())
-        {
-            Object? v = item.Value.ValueKind switch
-            {
-                JsonValueKind.Object => item.Value.ToDictionary(),
-                JsonValueKind.Array => ToArray(item.Value),
-                JsonValueKind.String => item.Value.GetString(),
-                JsonValueKind.Number when item.Value.GetRawText().Contains('.') => item.Value.GetDouble(),
-                JsonValueKind.Number => item.Value.GetInt64(),
-                JsonValueKind.True or JsonValueKind.False => item.Value.GetBoolean(),
-                JsonValueKind.Null => null,
-                _ => item.Value.GetString(),
-            };
-            if (v is Int64 n && n >= Int32.MinValue && n <= Int32.MaxValue) v = (Int32)n;
-            dic[item.Name] = v;
-        }
+            dic[item.Name] = ReadJsonValue(item.Value);
 
         return dic;
     }
@@ -51,23 +37,29 @@ public static partial class StringHelper
     {
         var list = new List<Object?>();
         foreach (var item in element.EnumerateArray())
-        {
-            Object? v = item.ValueKind switch
-            {
-                JsonValueKind.Object => item.ToDictionary(),
-                JsonValueKind.Array => ToArray(item),
-                JsonValueKind.String => item.GetString(),
-                JsonValueKind.Number when item.GetRawText().Contains('.') => item.GetDouble(),
-                JsonValueKind.Number => item.GetInt64(),
-                JsonValueKind.True or JsonValueKind.False => item.GetBoolean(),
-                JsonValueKind.Null => null,
-                _ => item.GetString(),
-            };
-            if (v is Int64 n && n >= Int32.MinValue && n <= Int32.MaxValue) v = (Int32)n;
-            list.Add(v);
-        }
+            list.Add(ReadJsonValue(item));
 
         return list;
+    }
+
+    /// <summary>将对象属性和数组元素转换为独立的值，整数在可表示时使用 Int32。</summary>
+    /// <remarks>带小数点或指数的数字按 Double 读取，超出 Int64 范围的整数字面量仍报告溢出，避免舍入。</remarks>
+    private static Object? ReadJsonValue(JsonElement item)
+    {
+        return item.ValueKind switch
+        {
+            JsonValueKind.Object => item.ToDictionary(),
+            JsonValueKind.Array => ToArray(item),
+            JsonValueKind.String => item.GetString(),
+            // 整数直接从 JSON 读取，缩窄后按 Int32 装箱，避免为每个整数再创建原文字符串。
+            JsonValueKind.Number when item.TryGetInt64(out var integer) =>
+                integer is >= int.MinValue and <= int.MaxValue ? (object)(int)integer : integer,
+            JsonValueKind.Number when item.GetRawText().AsSpan().ContainsAny('.', 'e', 'E') => item.GetDouble(),
+            JsonValueKind.Number => item.GetInt64(),
+            JsonValueKind.True or JsonValueKind.False => item.GetBoolean(),
+            JsonValueKind.Null => null,
+            _ => item.GetString(),
+        };
     }
 
     /// <summary>
@@ -77,13 +69,9 @@ public static partial class StringHelper
     /// <returns>字典。</returns>
     public static IDictionary<string, object?> DecodeJson(this string json)
     {
-        var dic = new NullableDictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        if (string.IsNullOrWhiteSpace(json)) return dic;
+        if (string.IsNullOrWhiteSpace(json)) return new NullableDictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
 
         using var doc = JsonDocument.Parse(json);
-
-        if (doc.RootElement.ValueKind != JsonValueKind.Object) return dic;
-
         return doc.RootElement.ToDictionary();
     }
 
@@ -94,75 +82,39 @@ public static partial class StringHelper
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "<Pending>")]
     public static IDictionary<String, Object?> ToDictionary(this Object source)
     {
-        //!! 即使传入为空，也返回字典，而不是null，避免业务层需要大量判空
-        //if (target == null) return null;
-#pragma warning disable CA1859 // 尽可能使用具体类型以提高性能
         if (source is IDictionary<String, Object?> dic) return dic;
-#pragma warning restore CA1859 // 尽可能使用具体类型以提高性能
+        if (source is JsonElement { ValueKind: JsonValueKind.Object } element) return element.ToDictionary();
         var type = source?.GetType();
         if (type?.IsBaseType() == true)
             throw new InvalidDataException("source is not Object");
 
-        dic = new NullableDictionary<String, Object?>(StringComparer.OrdinalIgnoreCase);
-        if (source != null)
+        var result = new NullableDictionary<String, Object?>(StringComparer.OrdinalIgnoreCase);
+        if (source is IDictionary entries)
         {
-            if (source is IDictionary<String, Object?> dicStrObj)
+            foreach (var item in entries)
             {
-                foreach (var item in dicStrObj)
+                if (item is DictionaryEntry de)
+                    result[de.Key + ""] = de.Value;
+                else if (item != null)
                 {
-                    dic[item.Key] = item.Value;
-                }
-            }
-            else if (source is IDictionary dic2)
-            {
-                foreach (var item in dic2)
-                {
-                    if (item is DictionaryEntry de)
-                        dic[de.Key + ""] = de.Value;
-                    else if (item != null)
+                    var keyProp = item.GetType().GetPropertyEx("Key");
+                    var valueProp = item.GetType().GetPropertyEx("Value");
+                    if (keyProp != null && valueProp != null)
                     {
-                        var keyProp = item.GetType().GetPropertyEx("Key");
-                        var valueProp = item.GetType().GetPropertyEx("Value");
-                        if (keyProp != null && valueProp != null)
-                        {
-                            var key = keyProp.GetValue(item)?.ToString();
-                            if (key != null)
-                                dic[key] = valueProp.GetValue(item);
-                        }
+                        var key = keyProp.GetValue(item)?.ToString();
+                        if (key != null)
+                            result[key] = valueProp.GetValue(item);
                     }
                 }
             }
-
-            else if (source is JsonElement element && element.ValueKind == JsonValueKind.Object)
-            {
-                foreach (var item in element.EnumerateObject())
-                {
-                    Object? v = item.Value.ValueKind switch
-                    {
-                        JsonValueKind.Object => item.Value.ToDictionary(),
-                        JsonValueKind.Array => ToArray(item.Value),
-                        JsonValueKind.String => item.Value.GetString(),
-                        JsonValueKind.Number when item.Value.GetRawText().Contains('.') => item.Value.GetDouble(),
-                        JsonValueKind.Number => item.Value.GetInt64(),
-                        JsonValueKind.True or JsonValueKind.False => item.Value.GetBoolean(),
-                        JsonValueKind.Null => null,
-                        _ => item.Value.GetString(),
-                    };
-                    if (v is Int64 n && n >= Int32.MinValue && n <= Int32.MaxValue) v = (Int32)n;
-                    dic[item.Name] = v;
-                }
-            }
-            else
-            {
-                foreach (var pi in source.GetType().GetPropertiesEx(true))
-                {
-                    var name = pi.Name;
-                    dic[name] = source.GetValueEx(pi);
-                }
-            }
+        }
+        else if (type != null)
+        {
+            foreach (var pi in type.GetPropertiesEx(true))
+                result[pi.Name] = source.GetValueEx(pi);
         }
 
-        return dic;
+        return result;
     }
 
     /// <summary>指定输入是否匹配目标表达式，支持*匹配</summary>
@@ -236,7 +188,7 @@ public static partial class StringHelper
     public static String[] Split(this String? value, params String[] separators)
     {
         //!! netcore3.0中新增Split(String? separator, StringSplitOptions options = StringSplitOptions.None)，优先于StringHelper扩展
-        if (value == null || String.IsNullOrEmpty(value)) return [];
+        if (String.IsNullOrEmpty(value)) return [];
         if (separators == null || separators.Length <= 0 || separators.Length == 1 && separators[0].IsNullOrEmpty()) separators = [",", ";"];
 
         return value.Split(separators, StringSplitOptions.RemoveEmptyEntries);
@@ -364,7 +316,7 @@ public static partial class StringHelper
 
         // 计算截取长度
         var len = maxLength;
-        if (pad != null && !String.IsNullOrEmpty(pad)) len -= pad.Length;
+        if (!String.IsNullOrEmpty(pad)) len -= pad.Length;
         if (len <= 0) throw new ArgumentOutOfRangeException(nameof(maxLength));
 
         return str[..len] + pad;
@@ -450,8 +402,8 @@ public static partial class StringHelper
     /// <returns>如果以指定字符串结束，则为 true；否则为 false。</returns>
     public static bool EndsWithIgnoreCase(this string? str, string? value)
     {
-        if (value == null || String.IsNullOrEmpty(value)) return false;
-        if (str == null || String.IsNullOrEmpty(str)) return false;
+        if (String.IsNullOrEmpty(value)) return false;
+        if (String.IsNullOrEmpty(str)) return false;
         return str.EndsWith(value, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -524,7 +476,7 @@ public static partial class StringHelper
     /// <returns></returns>
     public static Boolean EndsWithIgnoreCase(this String? value, params String?[] strs)
     {
-        if (value == null || String.IsNullOrEmpty(value)) return false;
+        if (String.IsNullOrEmpty(value)) return false;
 
         foreach (var item in strs)
         {
@@ -539,7 +491,7 @@ public static partial class StringHelper
     /// <returns></returns>
     public static Boolean EndsWithIgnoreCase(this String? value, char c)
     {
-        if (value == null || String.IsNullOrEmpty(value)) return false;
+        if (String.IsNullOrEmpty(value)) return false;
 
         return value.EndsWith(c);
     }
@@ -565,7 +517,7 @@ public static partial class StringHelper
     /// <returns>替换后的字符串。</returns>
     public static string ReplaceIgnoreCase(this String? value, char oldValue, char newValue)
     {
-        if (value == null || String.IsNullOrEmpty(value)) return string.Empty;
+        if (String.IsNullOrEmpty(value)) return string.Empty;
 
         return value.Replace(oldValue, newValue);
     }
@@ -580,7 +532,7 @@ public static partial class StringHelper
     /// <returns>替换后的字符串。</returns>
     public static string ReplaceIgnoreCase(this String? value, string oldValue, string newValue)
     {
-        if (value == null || String.IsNullOrEmpty(value)) return string.Empty;
+        if (String.IsNullOrEmpty(value)) return string.Empty;
 
         return value.Replace(oldValue, newValue, StringComparison.OrdinalIgnoreCase);
     }
@@ -706,7 +658,7 @@ public static partial class StringHelper
     /// <returns></returns>
     public static Int32[] SplitAsInt(this String? value, params String[] separators)
     {
-        if (value == null || String.IsNullOrEmpty(value)) return [];
+        if (String.IsNullOrEmpty(value)) return [];
         if (separators == null || separators.Length == 0) separators = [",", ";"];
 
         var ss = value.Split(separators, StringSplitOptions.RemoveEmptyEntries);
@@ -738,7 +690,6 @@ public static partial class StringHelper
         //if (separator == null || separator.Length <= 0) separator = new String[] { ",", ";" };
 
         var ss = value.Split([separator], StringSplitOptions.RemoveEmptyEntries);
-        if (ss == null || ss.Length == 0) return dic;
 
         var k = 0;
         foreach (var item in ss)
@@ -1173,7 +1124,7 @@ public static partial class StringHelper
     /// <returns></returns>
     public static Boolean StartsWithIgnoreCase(this String? value, params String?[] strs)
     {
-        if (value == null || String.IsNullOrEmpty(value)) return false;
+        if (String.IsNullOrEmpty(value)) return false;
 
         foreach (var item in strs)
         {
@@ -1187,7 +1138,7 @@ public static partial class StringHelper
     /// <returns></returns>
     public static Boolean StartsWithIgnoreCase(this String? value, String str)
     {
-        if (value == null || String.IsNullOrEmpty(value)) return false;
+        if (String.IsNullOrEmpty(value)) return false;
 
         return !String.IsNullOrEmpty(str) && value.StartsWith(str, StringComparison.OrdinalIgnoreCase);
     }
@@ -1207,8 +1158,8 @@ public static partial class StringHelper
     /// <returns></returns>
     public static Boolean ContainsIgnoreCase(this String? value, String? strs)
     {
-        if (value == null || String.IsNullOrEmpty(value)) return false;
-        if (strs == null || String.IsNullOrEmpty(strs)) return false;
+        if (String.IsNullOrEmpty(value)) return false;
+        if (String.IsNullOrEmpty(strs)) return false;
         return value.Contains(strs, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -1218,7 +1169,7 @@ public static partial class StringHelper
     /// <returns></returns>
     public static Boolean ContainsIgnoreCase(this String? value, char strs)
     {
-        if (value == null || String.IsNullOrEmpty(value)) return false;
+        if (String.IsNullOrEmpty(value)) return false;
         return value.Contains(strs);
     }
     /// <summary>忽略大小写的字符串相等比较，判断是否与任意一个待比较字符串相等</summary>
@@ -1228,7 +1179,7 @@ public static partial class StringHelper
     public static Boolean ContainsIgnoreCase(this IEnumerable<string>? value, String? strs)
     {
         if (value == null) return false;
-        if (strs == null || String.IsNullOrEmpty(strs)) return false;
+        if (String.IsNullOrEmpty(strs)) return false;
         return value.Contains(strs, StringComparer.OrdinalIgnoreCase);
     }
 
@@ -1302,7 +1253,7 @@ public static partial class StringHelper
     public static Boolean ContainsIgnoreCase(this String? strs, params string[]? value)
     {
         if (value == null) return false;
-        if (strs == null || String.IsNullOrEmpty(strs)) return false;
+        if (String.IsNullOrEmpty(strs)) return false;
         foreach (var item in value)
         {
             if (strs.Contains(item, StringComparison.OrdinalIgnoreCase))
@@ -1396,7 +1347,7 @@ public static partial class StringHelper
     public static String[] Split(this String? value, string separators)
     {
         //!! netcore3.0中新增Split(String? separator, StringSplitOptions options = StringSplitOptions.None)，优先于StringHelper扩展
-        if (value == null || String.IsNullOrEmpty(value)) return [];
+        if (String.IsNullOrEmpty(value)) return [];
 
         return value.Split(separators.ToCharArray());
     }

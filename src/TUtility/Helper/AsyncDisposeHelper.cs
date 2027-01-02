@@ -17,10 +17,6 @@ public static class AsyncDisposeHelper
             await tokenSource.CancelAsync().ConfigureAwait(false);
             return OperResult.Success;
         }
-        catch (ObjectDisposedException ex)
-        {
-            return new OperResult(ex);
-        }
         catch (Exception ex)
         {
             return new OperResult(ex);

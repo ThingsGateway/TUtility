@@ -254,22 +254,11 @@ internal static class JsonPathParser
 
         if (TryParseQuotedProperty(inner, out var propertyName, out error))
         {
-            if (recursive)
-            {
-                segments.Add(new JsonPathSegment(
-                    propertyName,
-                    -1,
-                    -1,
-                    JsonPathSegmentType.RecursiveDescent));
-            }
-            else
-            {
-                segments.Add(new JsonPathSegment(
-                    propertyName,
-                    -1,
-                    -1,
-                    JsonPathSegmentType.Property));
-            }
+            segments.Add(new JsonPathSegment(
+                propertyName,
+                -1,
+                -1,
+                recursive ? JsonPathSegmentType.RecursiveDescent : JsonPathSegmentType.Property));
             return true;
         }
         if (error != null)

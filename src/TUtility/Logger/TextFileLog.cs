@@ -53,7 +53,6 @@ public class TextFileLog : Logger
     public string CacheKey { get; private set; }
 
     private readonly Boolean _isFile;
-    private string _ext = "log";
     #endregion
 
     #region 构造
@@ -78,7 +77,6 @@ public class TextFileLog : Logger
             FileFormat = fileFormat;
         else
             FileFormat = set.LogFileFormat;
-        _ext = Path.GetExtension(FileFormat);
 
         MaxMegabytes = set.LogFileMaxMegabytes;
         Backups = set.LogFileBackups;
@@ -165,22 +163,23 @@ public class TextFileLog : Logger
         }
     }
 
-    /// <summary>获取日志文件路径</summary>
-    /// <returns></returns>
+    /// <summary>优先续写当前文件或它最近写入的编号卷，空间不足时选择首个空闲卷号。</summary>
+    /// <remarks>格式中的子目录由 InitLog 在打开文件时创建，创建失败也计入同一文件的重试次数。</remarks>
+    /// <param name="appendBytes">换卷或重试所需字节数。首次选卷传零，只要求文件还未写满。</param>
     internal string? GetLogFile(int appendBytes = 0)
     {
         // 单日志文件
         if (_isFile) return LogPath;
-        Directory.CreateDirectory(LogPath);
-        // 目录多日志文件
         var baseFile = Path.Combine(LogPath, string.Format(FileFormat, TimerX.Now, LogLevel));
+        if (MaxMegabytes == 0)
+        {
+            Directory.CreateDirectory(LogPath);
+            return baseFile;
+        }
 
-        // 不限制大小
-        if (MaxMegabytes == 0) return baseFile;
+        var maxExistingBytes = MaxMegabytes * 1024L * 1024L - Math.Max(1, appendBytes);
 
-        var maxBytes = MaxMegabytes * 1024L * 1024L;
-
-        if (!String.Equals(_cachedLogBaseFile, baseFile, StringComparison.OrdinalIgnoreCase))
+        if (!String.Equals(_cachedLogBaseFile, baseFile, LogFilePattern.Comparison))
         {
             _cachedLogBaseFile = baseFile;
             _cachedLogFile = null;
@@ -190,7 +189,8 @@ public class TextFileLog : Logger
         {
             try
             {
-                if (File.Exists(_cachedLogFile) && new FileInfo(_cachedLogFile).Length + appendBytes < maxBytes)
+                var cached = new FileInfo(_cachedLogFile);
+                if (cached.Exists && cached.Length <= maxExistingBytes)
                     return _cachedLogFile;
             }
             catch
@@ -200,15 +200,24 @@ public class TextFileLog : Logger
             _cachedLogFile = null;
         }
 
+        var dir = Path.GetDirectoryName(baseFile)!;
+        if (!Directory.Exists(dir))
+        {
+            Directory.CreateDirectory(LogPath);
+            _cachedLogFile = baseFile;
+            return baseFile;
+        }
+
+        var baseName = Path.GetFileNameWithoutExtension(baseFile.AsSpan());
+        var extension = Path.GetExtension(baseFile.AsSpan());
         string? latestFile = null;
-        long latestLen = 0;
         DateTime latestTime = DateTime.MinValue;
 
-        foreach (var path in Directory.EnumerateFiles(LogPath, $"*{_ext}", SearchOption.TopDirectoryOnly))
+        foreach (var path in Directory.EnumerateFiles(dir, $"{baseName}*{extension}"))
         {
+            if (!LogFilePattern.IsCurrentVolume(path, baseName, extension)) continue;
             try
             {
-                // 使用 File.GetLastWriteTimeUtc
                 var writeTime = File.GetLastWriteTimeUtc(path);
                 if (writeTime > latestTime)
                 {
@@ -226,8 +235,8 @@ public class TextFileLog : Logger
         {
             try
             {
-                latestLen = new FileInfo(latestFile).Length;
-                if (latestLen + appendBytes < maxBytes)
+                var latestLen = new FileInfo(latestFile).Length;
+                if (latestLen <= maxExistingBytes)
                 {
                     _cachedLogFile = latestFile;
                     return latestFile;
@@ -236,27 +245,10 @@ public class TextFileLog : Logger
             catch { }
         }
 
-        var dir = Path.GetDirectoryName(baseFile);
-        var nameWithoutExt = Path.GetFileNameWithoutExtension(baseFile);
-
-
-        // 依序找下一个可用文件
-        // 优化循环逻辑，提前计算好固定部分
-
-        for (var i = 1; i < 1024; i++)
+        var prefix = baseFile.AsSpan(..^extension.Length);
+        for (var i = 1; i <= LogFilePattern.MaxVolumeNumber; i++)
         {
-            using var sb = new ValueStringBuilder(256);
-            sb.Append(dir);
-            sb.Append(Path.DirectorySeparatorChar);
-            sb.Append(nameWithoutExt);
-            if (i > 1)
-            {
-                sb.Append('_');
-                sb.Append(i.ToString());
-            }
-            sb.Append(_ext);
-
-            var nextFile = sb.ToString();
+            var nextFile = i == 1 ? baseFile : $"{prefix}_{i}{extension}";
             if (!File.Exists(nextFile))
             {
                 _cachedLogFile = nextFile;
@@ -280,130 +272,140 @@ public class TextFileLog : Logger
     private readonly object _writeSyncRoot = new();
     private DateTime _NextClose;
 
-    /// <summary>写文件</summary>
-    private void WriteFile()
+    /// <summary>定时写入与主动刷盘共用文件锁，防止写入、轮转和关闭交错。</summary>
+    private void DoWrite(Object? state)
     {
-        lock (_writeSyncRoot)
+        lock (_writeSyncRoot) WriteFileLocked();
+    }
+
+    /// <summary>持锁写入本轮开始时的队列，避免持续入队阻塞刷盘、轮转和关闭。</summary>
+    private void WriteFileLocked()
+    {
+        var remaining = _Logs.Count;
+        if (remaining == 0 || !_Logs.TryPeek(out var str)) return;
+
+        var maxBytes = _isFile ? 0 : MaxMegabytes * 1024L * 1024L;
+        var newLineBytes = Environment.NewLine.Length;
+        // 换卷失败后按队首大小重选文件，避免回到装不下这条日志的旧卷并重置失败次数。
+        var retryBytes = _logFileError > 0 && maxBytes > 0 ? Encoding.UTF8.GetByteCount(str) + newLineBytes : 0;
+        var logFile = GetLogFile(retryBytes);
+        if (string.IsNullOrEmpty(logFile)) return;
+        var now = TimerX.Now;
+
+        if (!_isFile && logFile != CurrentLogFile)
         {
-            if (_Logs.IsEmpty) return;
+            LogWriter.SafeDispose();
+            LogWriter = null;
+            CurrentLogFile = logFile;
+            _logFileError = 0;
+        }
 
-            var writer = LogWriter;
+        // 同一文件连续打开失败三次后停止重试，切换文件时重新计数。
+        if (_logFileError >= 3) return;
 
-            var logFile = GetLogFile();
-            if (string.IsNullOrEmpty(logFile)) return;
-            var now = TimerX.Now;
-
-            if (!_isFile && logFile != CurrentLogFile)
+        var writer = LogWriter ?? InitLog(logFile);
+        if (writer == null) return;
+        var writtenBytes = maxBytes > 0 ? writer.BaseStream.Length : 0;
+        try
+        {
+            do
             {
-                writer.SafeDispose();
-                writer = null;
-
-                CurrentLogFile = logFile;
-                _logFileError = 0;
-            }
-
-            // 错误过多时不再尝试创建日志文件。下一天更换日志文件名后，将会再次尝试
-            if (writer == null && _logFileError >= 3) return;
-
-            // 初始化日志读写器
-            writer ??= InitLog(logFile);
-            if (writer == null) return;
-            var writtenBytes = writer.BaseStream.Length;
-            var maxBytes = MaxMegabytes * 1024L * 1024L;
-            try
-            {
-                // 依次把队列日志写入文件
-                while (true)
+                var entryBytes = maxBytes > 0 ? Encoding.UTF8.GetByteCount(str) + newLineBytes : 0;
+                if (writtenBytes > 0 && writtenBytes + entryBytes > maxBytes)
                 {
-                    string? str = null;
-
-                    if (!_Logs.TryDequeue(out str))
-                    {
-                        break;
-                    }
-
-                    Interlocked.Decrement(ref _logCount);
-
-                    var entryBytes = Encoding.UTF8.GetByteCount(str) + Encoding.UTF8.GetByteCount(Environment.NewLine);
-                    if (!_isFile && MaxMegabytes > 0 && writtenBytes > 0 && writtenBytes + entryBytes > maxBytes)
-                    {
-                        writer.Flush();
-                        writer.SafeDispose();
-                        LogWriter = null;
-                        var nextFile = GetLogFile(entryBytes);
-                        if (string.IsNullOrEmpty(nextFile)) return;
-                        CurrentLogFile = nextFile;
-                        writer = InitLog(nextFile);
-                        if (writer == null) return;
-                        writtenBytes = writer.BaseStream.Length;
-                    }
-
-                    // 写日志。TextWriter.WriteLine内需要拷贝，浪费资源
-                    //writer.WriteLine(str);
-                    writer.Write(str);
-                    writer.WriteLine();
-                    writtenBytes += entryBytes;
+                    writer.Flush();
+                    writer.SafeDispose();
+                    LogWriter = null;
+                    var nextFile = GetLogFile(entryBytes);
+                    if (string.IsNullOrEmpty(nextFile)) return;
+                    CurrentLogFile = nextFile;
+                    writer = InitLog(nextFile);
+                    if (writer == null) return;
+                    writtenBytes = writer.BaseStream.Length;
                 }
 
-                // 写完一批后，刷一次磁盘
-                writer.Flush();
-            }
-            catch (ObjectDisposedException)
-            {
+                // 只有持写入锁的消费者会出队，换卷成功前保留队首及其容量。
+                _Logs.TryDequeue(out _);
+                Interlocked.Decrement(ref _logCount);
+                writer.Write(str);
+                writer.WriteLine();
+                writtenBytes += entryBytes;
+            } while (--remaining > 0 && _Logs.TryPeek(out str));
 
-            }
-            // 连续5秒没日志，就关闭
-            _NextClose = now.AddSeconds(5);
-
+            // 写完一批后，刷一次磁盘
+            writer.Flush();
         }
+        catch (ObjectDisposedException)
+        {
+        }
+        // 连续5秒没日志，就关闭
+        _NextClose = now.AddSeconds(5);
     }
-    private void DoWrite(Object? state) => WriteFile();
 
-    /// <summary>关闭文件</summary>
+    /// <summary>关闭到期的写入器，持有写锁期间保留当前卷优先清理旧卷。</summary>
     private void DoWriteAndClose(Object? state)
     {
         lock (_writeSyncRoot)
         {
             WriteAndClose(_NextClose);
-            if (!_isFile && Backups > 0)
+            var backups = Backups;
+            if (!_isFile && backups > 0) TrimBackups(backups);
+        }
+    }
+
+    /// <summary>只清理日志目录下属于当前命名模板的卷。固定子目录直接定位，日期目录按模板深度查找。</summary>
+    /// <remarks>普通日志先于待删除文件识别，允许模板本身以 .del 结尾。重命名失败的旧卷留到下一轮重试。</remarks>
+    private void TrimBackups(int backups)
+    {
+        var directory = new DirectoryInfo(LogPath);
+        var format = FileFormat;
+        if (!directory.Exists || Path.IsPathRooted(format)) return;
+        while (true)
+        {
+            var separator = format.AsSpan().IndexOfAny(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (separator < 0 || format.AsSpan(0, separator).Contains('{')) break;
+            var part = format[..separator];
+            if (part == "..") return;
+            directory = new DirectoryInfo(Path.Join(directory.FullName, part));
+            if (!directory.Exists || directory.Attributes.HasFlag(FileAttributes.ReparsePoint)) return;
+            format = format[(separator + 1)..];
+        }
+
+        var pattern = new LogFilePattern(format, TimerX.Now, LogLevel);
+        var depth = pattern.DirectoryDepth;
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = depth > 0,
+            MaxRecursionDepth = depth,
+            AttributesToSkip = FileAttributes.ReparsePoint
+        };
+        var current = CurrentLogFile == null ? null : Path.GetFullPath(CurrentLogFile);
+        var volumes = new List<FileInfo>();
+        foreach (var item in directory.EnumerateFiles("*", options))
+        {
+            var path = depth == 0 ? item.Name : Path.GetRelativePath(directory.FullName, item.FullName);
+            if (pattern.Matches(path)) volumes.Add(item);
+            else if (path.EndsWith(".del", LogFilePattern.Comparison) && !item.FullName.Equals(current, LogFilePattern.Comparison)
+                && pattern.Matches(path[..^4]))
             {
-                DirectoryInfo? di = new DirectoryInfo(LogPath);
-                if (di.Exists)
-                {
-                    try
-                    {
-                        foreach (var item in di.EnumerateFiles("*.del"))
-                        {
-                            item.Delete();
-                        }
-                    }
-                    catch { }
+                try { item.Delete(); }
+                catch { }
+            }
+        }
 
-                    var ext = Path.GetExtension(FileFormat);
-                    var fis = di.EnumerateFiles($"*{ext}")
-                               .OrderByDescending(e => string.Equals(e.FullName, CurrentLogFile, StringComparison.OrdinalIgnoreCase))
-                               .ThenByDescending(e => e.LastWriteTimeUtc)
-                               .Skip(Backups);
-
-                    foreach (var item in fis)
-                    {
-                        WriteLog(Microsoft.Extensions.Logging.LogLevel.Information, null, string.Format("The log file has reached the maximum limit of {0}, delete {1}, size {2:N0} Byte", Backups, item.Name, item.Length), null);
-                        try
-                        {
-                            item.Delete();
-                        }
-                        catch
-                        {
-                            try
-                            {
-                                item.MoveTo(item.FullName + ".del");
-                            }
-                            catch
-                            {
-                            }
-                        }
-                    }
-                }
+        if (volumes.Count <= backups) return;
+        foreach (var item in volumes.OrderByDescending(e => string.Equals(e.FullName, current, LogFilePattern.Comparison))
+                     .ThenByDescending(e => e.LastWriteTimeUtc).Skip(backups))
+        {
+            WriteLog(Microsoft.Extensions.Logging.LogLevel.Information, null, string.Format("The log file has reached the maximum limit of {0}, delete {1}, size {2:N0} Byte", backups, item.Name, item.Length), null);
+            try
+            {
+                item.Delete();
+            }
+            catch
+            {
+                try { item.MoveTo(item.FullName + ".del"); }
+                catch { }
             }
         }
     }
@@ -413,7 +415,7 @@ public class TextFileLog : Logger
     {
         lock (_writeSyncRoot)
         {
-            WriteFile();
+            WriteFileLocked();
             var writer = LogWriter;
             if (writer != null && closeTime < TimerX.Now)
             {

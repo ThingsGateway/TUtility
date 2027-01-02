@@ -304,29 +304,12 @@ public static class ConvertHelper
             if (string.IsNullOrEmpty(str)) return defaultValue;
 
             if (Boolean.TryParse(str, out var b)) return b;
-
-            if (String.Equals(str, Boolean.TrueString, StringComparison.OrdinalIgnoreCase)) return true;
-            if (String.Equals(str, Boolean.FalseString, StringComparison.OrdinalIgnoreCase)) return false;
-
             return Int32.TryParse(str, out var n) ? n != 0 : defaultValue;
         }
 
-
-
-
         var str2 = value.ToString()?.Trim();
-        if (!string.IsNullOrEmpty(str2) && Boolean.TryParse(str2, out var n2))
-        {
-            return n2;
-        }
-
-        if (String.Equals(str2, Boolean.TrueString, StringComparison.OrdinalIgnoreCase)) return true;
-        if (String.Equals(str2, Boolean.FalseString, StringComparison.OrdinalIgnoreCase)) return false;
-
-        if (!string.IsNullOrEmpty(str2) && Int32.TryParse(str2, out var n3))
-        {
-            return n3 != 0;
-        }
+        if (Boolean.TryParse(str2, out var n2)) return n2;
+        if (Int32.TryParse(str2, out var n3)) return n3 != 0;
 
         try
         {

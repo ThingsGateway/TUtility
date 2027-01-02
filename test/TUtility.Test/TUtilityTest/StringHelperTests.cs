@@ -11,6 +11,19 @@ namespace TUtility.Test.CommonTest
 {
     public class StringHelperTests
     {
+        /// <summary>对象和嵌套数组接受不带小数点的指数，普通整数保留原有宽度和精度。</summary>
+        [Fact]
+        public void DecodeJson_ReadsExponentNumbersAndPreservesIntegers()
+        {
+            var values = """{"rate":1e-7,"samples":[-2E+3,7,9007199254740993]}""".DecodeJson();
+
+            Assert.Equal(1e-7, Assert.IsType<double>(values["rate"]));
+            var samples = Assert.IsAssignableFrom<IList<object?>>(values["samples"]);
+            Assert.Equal(-2000d, Assert.IsType<double>(samples[0]));
+            Assert.Equal(7, Assert.IsType<int>(samples[1]));
+            Assert.Equal(9007199254740993L, Assert.IsType<long>(samples[2]));
+        }
+
         [Fact]
         public void BasicEndsWithStartsContains_And_Nulls()
         {

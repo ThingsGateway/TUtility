@@ -35,12 +35,8 @@ public static class QueueHelper
     /// <returns>出队的元素数组。</returns>
     public static Memory<T> ToMemoryWithDequeue<T>(this UltraMpscQueue<T> item)
     {
-        if (item?.IsEmpty != false) return Array.Empty<T>();
-        var ct = item.Count;
-
-        T[] _memory = new T[ct];
-        var count = item.DrainArray(_memory);
-        return _memory.AsMemory().Slice(0, count);
+        var items = item.ToArrayWithDequeue(out var count);
+        return items.AsMemory(0, count);
     }
     /// <summary>从队列里面获取指定个数元素</summary>
     /// <typeparam name="T"></typeparam>
